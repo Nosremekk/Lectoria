@@ -160,7 +160,7 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 _apply_migration_v13(cursor)
                 cursor.execute("INSERT INTO schema_migrations (version) VALUES (13);")
 
-            if current_version < 14:
+            if current_version < 14 <= SCHEMA_VERSION:
                 _apply_migration_v14(cursor)
                 cursor.execute("INSERT INTO schema_migrations (version) VALUES (14);")
 
@@ -2293,9 +2293,12 @@ def _apply_migration_v14(cursor: sqlite3.Cursor) -> None:
     # 9. Índices de desempenho para evitar N+1 e full table scans
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_bib_work_id ON books(bib_work_id);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_edition_id ON books(edition_id);")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_source_missing ON books(source_id, is_missing);")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_file_hash ON books(file_hash);")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_isbn13 ON books(isbn13);")
+    if "source_id" in book_cols and "is_missing" in book_cols:
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_source_missing ON books(source_id, is_missing);")
+    if "file_hash" in book_cols:
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_file_hash ON books(file_hash);")
+    if "isbn13" in book_cols:
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_isbn13 ON books(isbn13);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_editions_work_id ON editions(work_id);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_editions_isbn13 ON editions(isbn13);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_works_series_id ON works(series_id, series_index);")

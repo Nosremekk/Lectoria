@@ -139,8 +139,8 @@ def parse_volume_number(text: Optional[str]) -> Optional[float]:
 
 
 def infer_document_kind(title: Optional[str], filename: Optional[str], explicit_kind: Optional[str] = None) -> str:
-    valid = {"book", "academic_paper", "handout", "technical_doc", "scanned", "anthology", "other"}
-    if explicit_kind in valid:
+    specialized = {"academic_paper", "handout", "technical_doc", "scanned", "anthology", "other"}
+    if explicit_kind in specialized:
         return explicit_kind
     probe = f"{title or ''} {filename or ''}"
     if HANDOUT_RE.search(probe):
@@ -162,10 +162,8 @@ def parse_authors_with_roles(raw_author: Optional[str]) -> List[Tuple[str, str]]
     if not raw_author or not str(raw_author).strip():
         return []
     text = str(raw_author).strip()
-    if is_production_software_author(text):
-        return []
 
-    # Separa por ponto-e-vírgula, quebra de linha, barra, " & " ou " e " (evitando quebrar "Sobrenome, Nome")
+    # Separa por ponto-e-vírgula, quebra de linha, barra, " & " ou " e " antes de filtrar softwares por chunk
     chunks = re.split(r"\s*(?:;|\n|\s/\s|\s&\s|\s+and\s+|\s+e\s+)\s*", text)
     results: List[Tuple[str, str]] = []
     seen_keys = set()
@@ -373,11 +371,24 @@ def _can_conservatively_group_by_isbn(
     return True
 
 
-def sync_book_to_bibliographic_cursor(cursor: sqlite3.Cursor, book_row: Dict[str, Any]) -> Tuple[str, str]:
+def _existing_tables(cursor: sqlite3.Cursor) -> set[str]:
+    return {
+        r[0]
+        for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()
+    }
+
+
+def sync_book_to_bibliographic_cursor(
+    cursor: sqlite3.Cursor,
+    book_row: Dict[str, Any],
+    tables: Optional[set[str]] = None,
+) -> Tuple[str, str]:
     """
     Garante que um registro físico de `books` possua `bib_work_id` e `edition_id` válidos
     de forma conservadora, idempotente e sem rede.
     """
+    if tables is None:
+        tables = _existing_tables(cursor)
     book_id = book_row["id"]
     existing_wid = book_row.get("bib_work_id")
     existing_eid = book_row.get("edition_id")
@@ -509,40 +520,42 @@ def sync_book_to_bibliographic_cursor(cursor: sqlite3.Cursor, book_row: Dict[str
     )
 
     # Sincroniza categorias/subcategorias existentes do livro para a obra
-    cat_rows = cursor.execute(
-        "SELECT category_id, subcategory, is_manual FROM book_categories WHERE book_id = ?;",
-        (book_id,),
-    ).fetchall()
-    for cr in cat_rows:
-        sub_id = _get_or_create_subcategory(cursor, cr["category_id"], cr["subcategory"])
-        cursor.execute(
-            """
-            INSERT OR IGNORE INTO work_categories (work_id, category_id, subcategory_id, is_manual)
-            VALUES (?, ?, ?, ?);
-            """,
-            (work_id, cr["category_id"], sub_id, cr["is_manual"] or 0),
-        )
+    if "book_categories" in tables and "categories" in tables:
+        cat_rows = cursor.execute(
+            "SELECT category_id, subcategory, is_manual FROM book_categories WHERE book_id = ?;",
+            (book_id,),
+        ).fetchall()
+        for cr in cat_rows:
+            sub_id = _get_or_create_subcategory(cursor, cr["category_id"], cr["subcategory"])
+            cursor.execute(
+                """
+                INSERT OR IGNORE INTO work_categories (work_id, category_id, subcategory_id, is_manual)
+                VALUES (?, ?, ?, ?);
+                """,
+                (work_id, cr["category_id"], sub_id, cr["is_manual"] or 0),
+            )
 
     # Sincroniza subjects existentes como tags transversais da obra
-    subj_rows = cursor.execute(
-        """
-        SELECT s.name FROM book_subjects bs
-        JOIN subjects s ON s.id = bs.subject_id
-        WHERE bs.book_id = ?;
-        """,
-        (book_id,),
-    ).fetchall()
-    for sr in subj_rows:
-        tag_id = _get_or_create_tag(cursor, sr["name"])
-        if tag_id:
-            cursor.execute(
-                "INSERT OR IGNORE INTO work_tags (work_id, tag_id) VALUES (?, ?);",
-                (work_id, tag_id),
-            )
+    if "book_subjects" in tables and "subjects" in tables:
+        subj_rows = cursor.execute(
+            """
+            SELECT s.name FROM book_subjects bs
+            JOIN subjects s ON s.id = bs.subject_id
+            WHERE bs.book_id = ?;
+            """,
+            (book_id,),
+        ).fetchall()
+        for sr in subj_rows:
+            tag_id = _get_or_create_tag(cursor, sr["name"])
+            if tag_id:
+                cursor.execute(
+                    "INSERT OR IGNORE INTO work_tags (work_id, tag_id) VALUES (?, ?);",
+                    (work_id, tag_id),
+                )
 
     # Vincula obra à biblioteca física correspondente à source_id
     source_id = book_row.get("source_id")
-    if source_id is not None:
+    if source_id is not None and "library_sources" in tables:
         src_row = cursor.execute("SELECT id, name FROM library_sources WHERE id = ?;", (source_id,)).fetchone()
         if src_row:
             lib_id = _ensure_physical_library_for_source(cursor, src_row["id"], src_row["name"])
@@ -559,37 +572,34 @@ def backfill_bibliographic_model_in_cursor(cursor: sqlite3.Cursor) -> Dict[str, 
     Executa o backfill transacional conservador (v13 -> v14) usando apenas dados locais já existentes.
     Totalmente offline, determinístico e idempotente.
     """
+    tables = _existing_tables(cursor)
+
     # 1. Cria bibliotecas físicas para todas as library_sources existentes
-    sources = cursor.execute("SELECT id, name FROM library_sources ORDER BY id ASC;").fetchall()
-    for src in sources:
-        _ensure_physical_library_for_source(cursor, src["id"], src["name"])
+    if "library_sources" in tables:
+        sources = cursor.execute("SELECT id, name FROM library_sources ORDER BY id ASC;").fetchall()
+        for src in sources:
+            _ensure_physical_library_for_source(cursor, src["id"], src["name"])
 
     # 2. Cria subcategorias já utilizadas em book_categories
-    existing_subs = cursor.execute(
-        """
-        SELECT DISTINCT category_id, subcategory
-        FROM book_categories
-        WHERE subcategory IS NOT NULL AND trim(subcategory) != '';
-        """
-    ).fetchall()
-    for row in existing_subs:
-        _get_or_create_subcategory(cursor, row["category_id"], row["subcategory"])
+    if "book_categories" in tables and "categories" in tables:
+        existing_subs = cursor.execute(
+            """
+            SELECT DISTINCT category_id, subcategory
+            FROM book_categories
+            WHERE subcategory IS NOT NULL AND trim(subcategory) != '';
+            """
+        ).fetchall()
+        for row in existing_subs:
+            _get_or_create_subcategory(cursor, row["category_id"], row["subcategory"])
 
     # 3. Backfill de todos os livros existentes (ordem determinística)
-    books = cursor.execute(
-        """
-        SELECT id, source_id, title, subtitle, author, filename, rel_path, filesize,
-               page_count, format, isbn10, isbn13, publisher, publish_year, language,
-               description, original_title, edition, volume, cover_path,
-               bib_work_id, edition_id, document_kind
-        FROM books
-        ORDER BY created_at ASC, id ASC;
-        """
-    ).fetchall()
+    book_cols = {r[1] for r in cursor.execute("PRAGMA table_info(books);").fetchall()}
+    order_clause = "created_at ASC, id ASC" if "created_at" in book_cols else "id ASC"
+    books = cursor.execute(f"SELECT * FROM books ORDER BY {order_clause};").fetchall()
 
     processed = 0
     for b in books:
-        sync_book_to_bibliographic_cursor(cursor, dict(b))
+        sync_book_to_bibliographic_cursor(cursor, dict(b), tables=tables)
         processed += 1
 
     counts = {
@@ -1484,7 +1494,7 @@ def get_work_detail(work_id: str, user_id: int, user_role: str = "reader") -> Op
                    b.filesize, b.page_count, b.isbn10, b.isbn13, b.language,
                    b.publisher, b.publish_year, b.edition, b.volume, b.cover_type,
                    b.identification_status, b.document_kind,
-                   rp.current_page, rp.epub_cfi, rp.updated_at AS last_read_at
+                   rp.current_page, rp.progress_locator, rp.percentage, rp.updated_at AS last_read_at
             FROM books b
             LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?
             WHERE b.bib_work_id = ? AND b.is_missing = 0 AND {src_sql}

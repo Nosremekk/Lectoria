@@ -216,8 +216,8 @@ def test_migration_v12_to_v13_populated_backup_and_data_preservation(v12_populat
     database.init_db(db_path)
     database.init_db(db_path)  # Idempotência (Cenário 3)
 
-    bak_path = tmp_dir / "lectoria_pre_migration_v12_to_v13.db.bak"
-    assert bak_path.exists(), "Backup pré-migração v12 -> v13 deve existir."
+    bak_path = tmp_dir / f"lectoria_pre_migration_v12_to_v{database.SCHEMA_VERSION}.db.bak"
+    assert bak_path.exists(), "Backup pré-migração v12 deve existir."
 
     bak_conn = sqlite3.connect(str(bak_path))
     try:
@@ -229,7 +229,7 @@ def test_migration_v12_to_v13_populated_backup_and_data_preservation(v12_populat
     conn = database.get_connection(db_path)
     try:
         cur = conn.cursor()
-        assert cur.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == 13
+        assert cur.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == database.SCHEMA_VERSION
         assert cur.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
         assert cur.execute("PRAGMA foreign_key_check;").fetchall() == []
 
@@ -290,7 +290,7 @@ def test_clean_empty_db_initializes_directly_to_v13(monkeypatch):
         conn = database.get_connection(db_path)
         try:
             cur = conn.cursor()
-            assert cur.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == 13
+            assert cur.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == database.SCHEMA_VERSION
             assert cur.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
             assert cur.execute("PRAGMA foreign_key_check;").fetchall() == []
         finally:
@@ -304,14 +304,14 @@ def test_migration_v13_does_not_overwrite_existing_backup(v12_populated_db):
     db_path = v12_populated_db["db_path"]
     tmp_dir = v12_populated_db["tmp_dir"]
 
-    existing_bak = tmp_dir / "lectoria_pre_migration_v12_to_v13.db.bak"
+    existing_bak = tmp_dir / f"lectoria_pre_migration_v12_to_v{database.SCHEMA_VERSION}.db.bak"
     sentinel = b"SENTINEL_BACKUP_DO_NOT_OVERWRITE"
     existing_bak.write_bytes(sentinel)
 
     database.init_db(db_path)
 
     assert existing_bak.read_bytes() == sentinel
-    timestamped_baks = list(tmp_dir.glob("lectoria_pre_migration_v12_to_v13_*.db.bak"))
+    timestamped_baks = list(tmp_dir.glob(f"lectoria_pre_migration_v12_to_v{database.SCHEMA_VERSION}_*.db.bak"))
     assert len(timestamped_baks) == 1
 
 
