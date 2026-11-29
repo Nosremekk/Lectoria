@@ -1299,6 +1299,34 @@ def serve_library_page(request: Request):
     return _build_rendered_html_response(static_path / "index.html", request)
 
 
+@app.api_route("/libraries", methods=["GET", "HEAD"])
+@app.api_route("/library/{library_id}", methods=["GET", "HEAD"])
+@app.api_route("/book/{book_id}", methods=["GET", "HEAD"])
+@app.api_route("/author/{author_id}", methods=["GET", "HEAD"])
+@app.api_route("/series/{series_id}", methods=["GET", "HEAD"])
+@app.api_route("/search", methods=["GET", "HEAD"])
+@app.api_route("/me", methods=["GET", "HEAD"])
+@app.api_route("/me/{section:path}", methods=["GET", "HEAD"])
+@app.api_route("/settings", methods=["GET", "HEAD"])
+def serve_library_v2_shell(request: Request):
+    """Entrega o shell modular da Fundação Frontend da Biblioteca 2.0 (Fase 13.2)."""
+    return _build_rendered_html_response(static_path / "library-v2.html", request)
+
+
+@app.api_route("/admin", methods=["GET", "HEAD"])
+@app.api_route("/admin/{subpath:path}", methods=["GET", "HEAD"])
+def serve_admin_v2_shell(request: Request):
+    """
+    Entrega o shell administrativo independente (Fase 13.2) com proteção real no backend.
+    Usuários não autenticados recebem 401; usuários comuns recebem 403 Forbidden.
+    """
+    require_admin(request)
+    resp = _build_rendered_html_response(static_path / "admin.html", request)
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["Vary"] = "Cookie"
+    return resp
+
+
 @app.api_route("/reader/{book_id}", methods=["GET", "HEAD"])
 def serve_reader_page(book_id: str, request: Request):
     """Valida o livro e entrega a página do leitor."""
