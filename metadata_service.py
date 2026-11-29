@@ -532,20 +532,64 @@ def extract_pdf_metadata_advanced(file_path: Path) -> Dict[str, Any]:
 
             extracted_texts = []
             total_chars = 0
+            text_pages = 0
+            image_pages = 0
+            image_only_pages = 0
+            scanned_pages_count = 0
+
+            def _page_has_image_xobject(page_obj: Any) -> bool:
+                try:
+                    resources = page_obj.get("/Resources")
+                    if resources and hasattr(resources, "get_object"):
+                        resources = resources.get_object()
+                    if resources and "/XObject" in resources:
+                        xobjs = resources["/XObject"]
+                        if hasattr(xobjs, "get_object"):
+                            xobjs = xobjs.get_object()
+                        if hasattr(xobjs, "values"):
+                            for obj in xobjs.values():
+                                try:
+                                    resolved = obj.get_object() if hasattr(obj, "get_object") else obj
+                                    if resolved.get("/Subtype") == "/Image":
+                                        return True
+                                except Exception:
+                                    continue
+                except Exception:
+                    pass
+                return False
+
             for p_idx in pages_to_scan:
                 if total_chars > 24000 or (time.perf_counter() - t_start) > 4.0:
                     break
+                scanned_pages_count += 1
+                page_obj = reader.pages[p_idx]
+                has_img = _page_has_image_xobject(page_obj)
+                if has_img:
+                    image_pages += 1
+                p_text = ""
                 try:
-                    p_text = (reader.pages[p_idx].extract_text() or "")[:4000]
-                    if p_text:
-                        extracted_texts.append(p_text)
-                        total_chars += len(p_text)
+                    p_text = (page_obj.extract_text() or "")[:4000]
                 except Exception:
                     pass
+                stripped_len = len(p_text.strip())
+                if p_text:
+                    extracted_texts.append(p_text)
+                    total_chars += len(p_text)
+                if stripped_len >= 20:
+                    text_pages += 1
+                elif has_img:
+                    image_only_pages += 1
 
             if page_count > 0 and total_chars < 40:
-                is_scanned_no_text = True
-                extraction_diagnosis = "scanned_no_text_layer"
+                if image_pages > 0:
+                    is_scanned_no_text = True
+                    extraction_diagnosis = "scanned_no_text_layer"
+                else:
+                    is_scanned_no_text = False
+                    extraction_diagnosis = "empty_pages_no_content"
+            elif page_count > 0 and image_only_pages > 0 and text_pages > 0:
+                is_scanned_no_text = False
+                extraction_diagnosis = "partial_text_layer"
 
             combined_text = "\n".join(extracted_texts)
             if combined_text:

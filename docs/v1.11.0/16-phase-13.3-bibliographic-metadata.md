@@ -34,16 +34,18 @@
 
 ---
 
-## 3. Comparação Antes × Depois (Amostra Reproduzível de 30 Casos)
+## 3. Comparação Antes × Depois (Amostra Sintética de Regressão de 30 Casos do Mecanismo de Scoring)
 
-| Métrica (Amostra de 30 casos heterogêneos) | Mecanismo Anterior (`v1.10.0`) | Novo Mecanismo (Fase 13.3) |
+> **Nota metodológica:** os 30 casos abaixo constituem uma **amostra sintética de regressão do mecanismo de scoring**, e não uma avaliação de precisão bibliográfica sobre livros reais. Da mesma forma, os valores de `avg_latency_ms > 0` verificados na suíte unitária são obtidos sobre respostas HTTP simuladas e validam exclusivamente a instrumentação de cálculo/persistência da telemetria, não representando latências reais observadas de provedores externos (a avaliação real com o acervo da VPS é conduzida na Fase 13.4).
+
+| Métrica (Amostra sintética de regressão — 30 casos) | Mecanismo Anterior (`v1.10.0`) | Novo Mecanismo (Fase 13.3) |
 |:---|:---|:---|
-| **Verdadeiros positivos (`reliable` corretos)** | 15 / 15 | **15 / 15 (100%)** |
-| **Falsos positivos aplicados automaticamente (conflitos de volume/título/autor)** | Aplicava `reliable` em ISBN igual com volume ou título conflitante | **0 / 15 (Precisão 100%)** |
+| **Verdadeiros positivos (`reliable` corretos no scoring sintético)** | 15 / 15 | **15 / 15** |
+| **Falsos positivos aplicados automaticamente (conflitos de volume/título/autor)** | Aplicava `reliable` em ISBN igual com volume ou título conflitante | **0 / 15** |
 | **Prateleira *"Obras de Adobe InDesign..."*** | Gerada quando `>= 2` livros | **Bloqueada (0 ocorrências)** |
 | **ISBN de ficha CIP vs Referências** | Pegava primeiro ISBN em ordem linear | **Prioriza CIP/Copyright** |
 | **Chamadas externas em ISBN brasileiro resolvido pela BrasilAPI** | 4 provedores em sequência | **1 chamada (curto-circuito) + cache hit subsequente** |
-| **Latência de provedores (`avg_latency_ms`)** | Sempre `0 ms` | **Latência real EMA (> 0 ms) ou `None` sem chamadas** |
+| **Instrumentação de latência (`avg_latency_ms`)** | Sempre `0 ms` | **EMA real (> 0 ms após chamada; `None` sem chamadas)** |
 | **Backoff Google Books após HTTP 429** | 60s apenas em memória | **24h persistente em SQLite (ou `Retry-After` maior)** |
 
 ### Exemplos Concretos de Conflitos Evitados

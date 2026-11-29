@@ -11,6 +11,7 @@ import ipaddress
 import json
 import logging
 from pathlib import Path
+import threading
 from typing import Any, Dict, List, Optional
 import urllib.parse
 import urllib.request
@@ -51,6 +52,7 @@ class BackgroundEnricher:
     """Fila e orquestrador de enriquecimento bibliográfico em segundo plano."""
 
     def __init__(self):
+        self._queue_lock = threading.Lock()
         self._queue: List[str] = []
         self._status: str = "idle"  # idle, running, paused, cancelled, completed
         self._worker_task: Optional[asyncio.Task] = None
@@ -124,17 +126,18 @@ class BackgroundEnricher:
             found_ids = [row["id"] for row in cursor.fetchall()]
 
         # Adiciona à fila sem duplicatas (incluindo o livro atualmente em processamento)
-        added_count = 0
-        existing_set = set(self._queue)
-        if self._current_book:
-            existing_set.add(self._current_book)
-        for bid in found_ids:
-            if bid not in existing_set:
-                self._queue.append(bid)
-                existing_set.add(bid)
-                added_count += 1
+        with self._queue_lock:
+            added_count = 0
+            existing_set = set(self._queue)
+            if self._current_book:
+                existing_set.add(self._current_book)
+            for bid in found_ids:
+                if bid not in existing_set:
+                    self._queue.append(bid)
+                    existing_set.add(bid)
+                    added_count += 1
 
-        self._stats["total"] = len(self._queue) + self._stats["processed"] + (1 if self._current_book else 0)
+            self._stats["total"] = len(self._queue) + self._stats["processed"] + (1 if self._current_book else 0)
         return added_count
 
     def start(self) -> bool:
