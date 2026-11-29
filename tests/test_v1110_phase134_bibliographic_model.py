@@ -429,3 +429,30 @@ def test_phase134_query_performance_300_works(tmp_path, monkeypatch):
     assert works_ms < 200.0
     assert filters_ms < 200.0
     assert search_ms < 200.0
+
+
+def test_phase134_real_collection_regressions_acronym_authors_and_single_volume_series(test_env):
+    """Regressões observadas na cópia real: siglas 'EM'/'EF' como autor e séries de 1 único volume."""
+    roles = bs.parse_authors_with_roles("EM; Gilberto Freyre; EF")
+    assert [n for n, _ in roles] == ["Gilberto Freyre"]
+    assert bs.parse_authors_with_roles("Adobe InDesign 15.1") == []
+
+    with database.get_db() as conn:
+        for bid, title, vol in (
+            ("p134r-1", "Tópicos Reais Vol. 1", "Vol. 1"),
+            ("p134r-2", "Tópicos Reais Vol. 2", "Vol. 2"),
+            ("p134r-3", "Livro Avulso Vol. 1", "Vol. 1"),
+        ):
+            conn.execute(
+                """
+                INSERT INTO books (id, source_id, title, author, filename, rel_path, filesize, page_count,
+                                   format, is_missing, volume)
+                VALUES (?, 1, ?, 'Autora Real', ?, ?, 1000, 10, 'pdf', 0, ?);
+                """,
+                (bid, title, f"{bid}.pdf", f"{bid}.pdf", vol),
+            )
+        bs.backfill_bibliographic_model_in_cursor(conn.cursor())
+
+    names = {s["name"].lower() for s in bs.list_series(1, "admin")["items"]}
+    assert any("tópicos reais" in n or "topicos reais" in n for n in names)
+    assert not any("avulso" in n for n in names)

@@ -180,6 +180,9 @@ def parse_authors_with_roles(raw_author: Optional[str]) -> List[Tuple[str, str]]
                 break
         if not part or is_production_software_author(part):
             continue
+        # Siglas escolares/curriculares soltas (ex.: "EM", "EF") não são pessoas autoras
+        if re.fullmatch(r"[A-ZÀ-Ý]{1,3}\.?", part):
+            continue
         norm_name = normalize_author_name(part)
         if not norm_name:
             continue
@@ -1666,7 +1669,8 @@ def list_series(
         allowed_sources = get_allowed_source_ids(conn, user_id, user_role)
         src_sql, src_params = _source_filter_sql("b", allowed_sources)
 
-        where = ["b.is_missing = 0", src_sql]
+        where = ["b.is_missing = 0", src_sql,
+                 "s.id IN (SELECT series_id FROM works WHERE series_id IS NOT NULL GROUP BY series_id HAVING COUNT(*) >= 2)"]
         params: List[Any] = list(src_params)
         if q and q.strip():
             where.append("(s.name LIKE ? OR s.normalized_key LIKE ?)")
