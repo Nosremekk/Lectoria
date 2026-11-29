@@ -1,5 +1,16 @@
 # Catálogo de Decisões do Proprietário — Biblioteca 2.0 (`13`)
 
+**Status:** **Todas as 7 decisões (`DEC-01` a `DEC-07`) formalmente aprovadas pelo proprietário em 2026-11-29:**
+- `DEC-01`: **Aprovado — Alternativa B** (três shells HTML independentes, ES Modules nativos, CSS modular, zero-build).
+- `DEC-02`: **Aprovado — Alternativa B** (tema escuro na Biblioteca e Administração; Claro, Escuro e Sépia preservados no conteúdo do leitor).
+- `DEC-03`: **Aprovado — Alternativa A** (migração bibliográfica conservadora com backfill 1:1 e agrupamento por ISBN validado somente sem conflitos bibliográficos relevantes).
+- `DEC-04`: **Aprovado — Alternativa A** (BrasilAPI e suporte opcional à API key do Google Books).
+- `DEC-05`: **Aprovado — Alternativa A** (navegação direta para a página bibliográfica `/book/:id`).
+- `DEC-06`: **Aprovado — Alternativa A** (manter os cinco atalhos diretos de Meu espaço na sidebar).
+- `DEC-07`: **Aprovado — Alternativa A** (consolidar Nossa Biblioteca em Meu espaço e nas páginas bibliográficas, preservando integralmente suas funcionalidades).
+
+---
+
 Este catálogo reúne apenas as **7 decisões arquiteturais e de produto de alto impacto** que exigem confirmação explícita antes de iniciar a Fase 13.2. Decisões táticas de baixo risco (espaçamentos, remoção de `&`, correção dos bugs de `0 B` e `0 ms`, blacklist de `Adobe InDesign`) já estão cobertas pelos princípios aprovados e não precisam de votação individual.
 
 ---

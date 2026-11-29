@@ -1,6 +1,6 @@
 # ADR — Arquitetura Frontend da Biblioteca 2.0 (`05`)
 
-**Status:** Proposto para decisão do proprietário (`DEC-01`)  
+**Status:** Aprovado pelo proprietário em 2026-11-29 (`DEC-01: Alternativa B` — 3 shells HTML independentes, ES Modules nativos, CSS modular e arquitetura zero-build)  
 **Contexto:** O frontend atual da Lectoria totaliza **29.568 linhas** em 10 arquivos monolíticos (`static/js/app.js`: 5.751 linhas; `static/js/reader.js`: 5.231 linhas; `static/js/knowledge.js`: 4.159 linhas; `static/css/style.css`: 6.935 linhas; `static/index.html`: 1.818 linhas), sem bundler e com `AssetManifest` SHA-256 + `HashedStaticFiles` (`immutable`) + `CSP enforce`.
 
 ---
