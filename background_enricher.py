@@ -73,6 +73,7 @@ class BackgroundEnricher:
         """Retorna as métricas e o estado atual da fila de enriquecimento."""
         return {
             "status": self._status,
+            "is_running": self._status == "running",
             "queue_length": len(self._queue),
             "current_book_id": self._current_book,
             "current_book_title": self._current_title,
@@ -122,16 +123,18 @@ class BackgroundEnricher:
 
             found_ids = [row["id"] for row in cursor.fetchall()]
 
-        # Adiciona à fila sem duplicatas
+        # Adiciona à fila sem duplicatas (incluindo o livro atualmente em processamento)
         added_count = 0
         existing_set = set(self._queue)
+        if self._current_book:
+            existing_set.add(self._current_book)
         for bid in found_ids:
             if bid not in existing_set:
                 self._queue.append(bid)
                 existing_set.add(bid)
                 added_count += 1
 
-        self._stats["total"] = len(self._queue) + self._stats["processed"]
+        self._stats["total"] = len(self._queue) + self._stats["processed"] + (1 if self._current_book else 0)
         return added_count
 
     def start(self) -> bool:

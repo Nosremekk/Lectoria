@@ -207,6 +207,11 @@ def is_trusted_proxy_ip(
 
 
 SECURE_COOKIES_MODE = parse_secure_cookies_mode(os.getenv("LECTORIA_SECURE_COOKIES"))
+
+# Chave opcional da Google Books API (DEC-04) — nunca registrar em logs ou respostas HTTP
+GOOGLE_BOOKS_API_KEY: str = (os.getenv("LECTORIA_GOOGLE_BOOKS_API_KEY") or "").strip()
+# Backoff persistente padrão diante de HTTP 429 no Google Books (24 horas, DEC-04)
+GOOGLE_BOOKS_429_COOLDOWN_SECONDS: int = 86400
 FORWARDED_ALLOW_IPS_RAW = os.getenv(
     "LECTORIA_FORWARDED_ALLOW_IPS",
     os.getenv("FORWARDED_ALLOW_IPS", DEFAULT_FORWARDED_ALLOW_IPS),

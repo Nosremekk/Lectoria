@@ -1283,12 +1283,14 @@ def get_discovery_shelves(user_id: int = 1) -> List[Dict[str, Any]]:
     except Exception as e:
         logger.debug("Falha ao construir prateleiras de categorias: %s", e)
 
-    # 6. Autores com mais obras no acervo (mínimo 2 obras)
+    # 6. Autores com mais obras no acervo (mínimo 2 obras, filtrando softwares/placeholders inválidos)
     try:
+        from metadata_service import normalize_author_name
+
         author_groups: Dict[str, List[Dict[str, Any]]] = {}
         for b in all_books:
-            auth = (b.get("author") or "").strip()
-            if auth and auth.lower() not in ("autor desconhecido", "autor não informado", "desconhecido"):
+            auth = normalize_author_name(b.get("author"))
+            if auth:
                 author_groups.setdefault(auth, []).append(b)
         top_authors = sorted(
             [(auth, bks) for auth, bks in author_groups.items() if len(bks) >= 2],
