@@ -166,11 +166,11 @@ def test_phase132_transitive_static_cache_headers_and_csp_cleanliness():
         assert r_css.status_code == 200
         assert "immutable" in r_css.headers.get("cache-control", "")
 
-        # Hash obsoleto -> nunca immutable (public, no-cache)
+        # Hash obsoleto -> retorna 410 Gone + no-store (impede mistura silenciosa de gerações incompatíveis)
         r_stale = client.get("/static/m/000000000000/js/v2/core/router.js")
-        assert r_stale.status_code == 200
-        assert "no-cache" in r_stale.headers.get("cache-control", "")
-        assert "immutable" not in r_stale.headers.get("cache-control", "")
+        assert r_stale.status_code == 410
+        assert "no-store" in r_stale.headers.get("cache-control", "")
+        assert r_stale.headers.get("x-lectoria-asset-stale") == "1"
 
         # Path traversal bloqueado
         assert client.get(f"/static/m/{tree_hash}/js/v2/../../index.html").status_code == 404

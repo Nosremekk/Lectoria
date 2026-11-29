@@ -67,7 +67,7 @@ def test_phase132_e2e_shells_routing_csp_keyboard_and_responsive(tmp_path):
             "LECTORIA_DATA_DIR": str(data_dir),
             "LECTORIA_BACKUPS_DIR": str(backups_dir),
             "LECTORIA_CSP_MODE": "enforce",
-            "LECTORIA_COOKIE_SECURE": "false",
+            "LECTORIA_SECURE_COOKIES": "false",
         }
     )
 

@@ -333,15 +333,23 @@ class HashedStaticFiles(StaticFiles):
             real_path = tree_match.group(2)
             if ".." in real_path.split("/"):
                 return Response(status_code=404)
+            current_tree_hash = self.manifest.get_v2_tree_hash()
+            if not secrets.compare_digest(provided_tree_hash, current_tree_hash):
+                # Impede mistura silenciosa de gerações incompatíveis de ES Modules em abas antigas
+                return Response(
+                    status_code=410,
+                    content=b"Asset generation expired; reload page.",
+                    media_type="text/plain; charset=utf-8",
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-Lectoria-Asset-Stale": "1",
+                    },
+                )
             response = await super().get_response(real_path, scope)
             if response.status_code not in (200, 304):
                 return response
-            current_tree_hash = self.manifest.get_v2_tree_hash()
             file_hash = self.manifest.get_hash_for_relpath(real_path) or provided_tree_hash
-            if secrets.compare_digest(provided_tree_hash, current_tree_hash):
-                cache_ctrl = "public, max-age=31536000, immutable"
-            else:
-                cache_ctrl = "public, no-cache"
+            cache_ctrl = "public, max-age=31536000, immutable"
             etag = f'"{current_tree_hash}-{file_hash}"'
             req_headers = Headers(scope=scope)
             if etag_matches_if_none_match(req_headers.get("if-none-match"), etag):
