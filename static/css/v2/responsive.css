@@ -1,0 +1,89 @@
+/* Lectoria Biblioteca 2.0 — Breakpoints Reais (360, 390, 768, 1024, 1366, 1920px) */
+
+/* Tablet retrato e abaixo (<= 900px) */
+@media (max-width: 900px) {
+  .v2-shell,
+  .v2-shell.is-sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "topbar"
+      "main";
+  }
+
+  .v2-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 268px;
+    height: 100vh;
+    z-index: calc(var(--v2-z-drawer) + 1);
+    transform: translateX(-100%);
+    transition: transform var(--v2-transition-fast);
+    padding-top: var(--v2-space-4);
+  }
+
+  .v2-shell.is-drawer-open .v2-sidebar {
+    transform: translateX(0);
+  }
+
+  .v2-shell.is-sidebar-collapsed .v2-nav-text,
+  .v2-shell.is-sidebar-collapsed .v2-nav-group-label {
+    display: inline;
+  }
+
+  .v2-shell.is-sidebar-collapsed .v2-nav-link {
+    justify-content: flex-start;
+    padding: 0 var(--v2-space-3);
+  }
+
+  .v2-main {
+    padding: var(--v2-space-4);
+  }
+}
+
+/* Mobile (<= 640px — cobrindo 360px e 390px) */
+@media (max-width: 640px) {
+  .v2-bottom-nav {
+    display: grid;
+  }
+
+  .v2-main {
+    padding: var(--v2-space-4) var(--v2-space-3) calc(var(--v2-bottomnav-height) + var(--v2-space-6));
+  }
+
+  .v2-book-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--v2-space-4) var(--v2-space-3);
+  }
+
+  .v2-library-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+
+  .v2-book-card-menu-trigger {
+    opacity: 1;
+    width: 40px;
+    height: 40px;
+  }
+
+  .v2-icon-btn,
+  .v2-btn,
+  .v2-nav-link {
+    min-height: 44px;
+  }
+
+  .v2-toast-region {
+    left: var(--v2-space-3);
+    right: var(--v2-space-3);
+    bottom: calc(var(--v2-bottomnav-height) + var(--v2-space-3));
+    max-width: none;
+  }
+}
+
+/* Desktop amplo (>= 1440px — cobrindo 1920px) */
+@media (min-width: 1440px) {
+  .v2-book-grid {
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  }
+}

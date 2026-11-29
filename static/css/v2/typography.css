@@ -1,0 +1,42 @@
+/* Lectoria Biblioteca 2.0 — Tipografia Editorial e UI */
+.v2-page-title {
+  margin: 0;
+  font-size: var(--v2-text-xl);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--v2-text-primary);
+}
+
+.v2-page-subtitle {
+  margin: var(--v2-space-1) 0 0;
+  font-size: var(--v2-text-sm);
+  color: var(--v2-text-secondary);
+}
+
+.v2-section-title {
+  margin: 0;
+  font-size: var(--v2-text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--v2-text-primary);
+}
+
+.v2-label {
+  display: block;
+  font-size: var(--v2-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--v2-text-muted);
+}
+
+.v2-editorial-copy {
+  font-family: var(--v2-font-editorial);
+  line-height: 1.65;
+  color: var(--v2-text-primary);
+}
+
+.v2-mono {
+  font-family: var(--v2-font-mono);
+  font-size: var(--v2-text-xs);
+}
