@@ -400,6 +400,32 @@ def _scan_library_locked(source_id: Optional[int] = None) -> Dict[str, int]:
                             source="embedded",
                             confidence=60.0,
                         )
+                        from bibliographic_service import sync_book_to_bibliographic_cursor
+
+                        sync_book_to_bibliographic_cursor(
+                            cursor,
+                            {
+                                "id": book_id,
+                                "source_id": src_id,
+                                "title": meta["title"],
+                                "author": meta["author"],
+                                "subtitle": meta.get("subtitle"),
+                                "volume": meta.get("volume"),
+                                "filename": filename,
+                                "rel_path": rel_path,
+                                "filesize": current_size,
+                                "page_count": meta["page_count"],
+                                "format": file_format,
+                                "isbn10": meta.get("isbn10"),
+                                "isbn13": meta.get("isbn13"),
+                                "publisher": meta.get("publisher"),
+                                "publish_year": meta.get("publish_year"),
+                                "language": meta.get("language"),
+                                "description": meta.get("description"),
+                                "edition": meta.get("edition"),
+                                "document_kind": "scanned" if meta.get("is_scanned_no_text") else None,
+                            },
+                        )
                         update_book_fts(
                             cursor,
                             book_id,

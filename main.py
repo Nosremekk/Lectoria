@@ -5616,6 +5616,279 @@ def admin_optimization_cleanup(request: Request, response: Response):
     return {"status": "success", **res}
 
 
+import bibliographic_service
+
+
+class VirtualLibraryRulePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rule_type: str = Field(..., min_length=1, max_length=32)
+    rule_value: str = Field(..., min_length=1, max_length=255)
+
+
+class VirtualLibraryCreatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(..., min_length=1, max_length=120)
+    description: Optional[str] = Field("", max_length=500)
+    rules: Optional[List[VirtualLibraryRulePayload]] = None
+    work_ids: Optional[List[str]] = None
+
+
+class BibliographicReviewApprovePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    merge_as_same_edition: bool = False
+
+
+@app.get("/api/v2/libraries")
+def api_v2_list_libraries(request: Request, response: Response):
+    """Lista bibliotecas estruturais (físicas e virtuais) com contagens autorizadas."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    libs = bibliographic_service.list_libraries(user["id"], user.get("role", "reader"))
+    return {"libraries": libs, "total": len(libs)}
+
+
+@app.post("/api/v2/libraries", status_code=status.HTTP_201_CREATED)
+def api_v2_create_virtual_library(
+    payload: VirtualLibraryCreatePayload,
+    request: Request,
+    response: Response,
+):
+    """Cria biblioteca virtual baseada em regras/obras (somente admin; nunca amplia permissões)."""
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        lib = bibliographic_service.create_virtual_library(
+            name=payload.name,
+            description=payload.description or "",
+            rules=[r.model_dump() for r in (payload.rules or [])],
+            work_ids=payload.work_ids,
+            created_by=admin["id"],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    log_admin_action(admin["id"], "create_virtual_library", f"{lib['id']}:{lib['name']}")
+    return {"status": "success", "library": lib}
+
+
+@app.get("/api/v2/libraries/{library_id}/works")
+def api_v2_library_works(
+    library_id: str,
+    request: Request,
+    response: Response,
+    category_id: Optional[int] = Query(None),
+    subcategory_id: Optional[int] = Query(None),
+    author_id: Optional[str] = Query(None),
+    series_id: Optional[str] = Query(None),
+    tag_id: Optional[str] = Query(None),
+    document_kind: Optional[str] = Query(None),
+    file_format: Optional[str] = Query(None, alias="format"),
+    unclassified_only: bool = Query(False),
+    q: Optional[str] = Query(None),
+    sort: str = Query("title"),
+    limit: int = Query(36, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """Navegação paginada pelas obras de uma biblioteca específica."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return bibliographic_service.list_works(
+        user_id=user["id"],
+        user_role=user.get("role", "reader"),
+        library_id=library_id,
+        category_id=category_id,
+        subcategory_id=subcategory_id,
+        author_id=author_id,
+        series_id=series_id,
+        tag_id=tag_id,
+        document_kind=document_kind,
+        file_format=file_format,
+        unclassified_only=unclassified_only,
+        q=q,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@app.get("/api/v2/works")
+def api_v2_list_works(
+    request: Request,
+    response: Response,
+    library_id: Optional[str] = Query(None),
+    category_id: Optional[int] = Query(None),
+    subcategory_id: Optional[int] = Query(None),
+    author_id: Optional[str] = Query(None),
+    series_id: Optional[str] = Query(None),
+    tag_id: Optional[str] = Query(None),
+    document_kind: Optional[str] = Query(None),
+    file_format: Optional[str] = Query(None, alias="format"),
+    unclassified_only: bool = Query(False),
+    q: Optional[str] = Query(None),
+    sort: str = Query("title"),
+    limit: int = Query(36, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """Listagem paginada de obras bibliográficas com filtros hierárquicos."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return bibliographic_service.list_works(
+        user_id=user["id"],
+        user_role=user.get("role", "reader"),
+        library_id=library_id,
+        category_id=category_id,
+        subcategory_id=subcategory_id,
+        author_id=author_id,
+        series_id=series_id,
+        tag_id=tag_id,
+        document_kind=document_kind,
+        file_format=file_format,
+        unclassified_only=unclassified_only,
+        q=q,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@app.get("/api/v2/works/{work_id}")
+def api_v2_work_detail(work_id: str, request: Request, response: Response):
+    """Consulta detalhes de uma obra, suas edições e arquivos autorizados."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    detail = bibliographic_service.get_work_detail(work_id, user["id"], user.get("role", "reader"))
+    if not detail:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Obra não encontrada.")
+    return detail
+
+
+@app.get("/api/v2/authors")
+def api_v2_list_authors(
+    request: Request,
+    response: Response,
+    q: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """Navegação paginada por autores normalizados."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return bibliographic_service.list_authors(user["id"], user.get("role", "reader"), q=q, limit=limit, offset=offset)
+
+
+@app.get("/api/v2/series")
+def api_v2_list_series(
+    request: Request,
+    response: Response,
+    q: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """Navegação paginada por séries e volumes."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return bibliographic_service.list_series(user["id"], user.get("role", "reader"), q=q, limit=limit, offset=offset)
+
+
+@app.get("/api/v2/filters")
+def api_v2_hierarchical_filters(
+    request: Request,
+    response: Response,
+    library_id: Optional[str] = Query(None),
+    category_id: Optional[int] = Query(None),
+):
+    """Retorna categorias, subcategorias compatíveis com a categoria selecionada, tags e não classificados."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return bibliographic_service.get_hierarchical_filters(
+        user_id=user["id"],
+        user_role=user.get("role", "reader"),
+        library_id=library_id,
+        category_id=category_id,
+    )
+
+
+@app.get("/api/v2/books/{book_id}/association")
+def api_v2_book_association(book_id: str, request: Request, response: Response):
+    """Consulta a associação bibliográfica (obra/edição) de um arquivo físico específico."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    assoc = bibliographic_service.get_book_bibliographic_association(
+        book_id, user["id"], user.get("role", "reader")
+    )
+    if not assoc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Documento não encontrado.")
+    return assoc
+
+
+@app.get("/api/v2/bibliographic/review")
+def api_v2_list_review_items(
+    request: Request,
+    response: Response,
+    review_status: str = Query("pending", alias="status"),
+    review_type: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    """Lista duplicatas e associações bibliográficas pendentes de revisão."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return bibliographic_service.list_review_items(
+        user_id=user["id"],
+        user_role=user.get("role", "reader"),
+        status=review_status,
+        review_type=review_type,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@app.post("/api/v2/bibliographic/review/analyze")
+def api_v2_analyze_associations(request: Request, response: Response):
+    """Executa análise local de duplicatas e associações sem exclusões automáticas (admin)."""
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    summary = bibliographic_service.analyze_bibliographic_associations()
+    log_admin_action(admin["id"], "analyze_bibliographic_associations", json.dumps(summary))
+    return {"status": "success", "summary": summary}
+
+
+@app.post("/api/v2/bibliographic/review/{review_id}/approve")
+def api_v2_approve_review_association(
+    review_id: str,
+    payload: BibliographicReviewApprovePayload,
+    request: Request,
+    response: Response,
+):
+    """Aprova uma associação bibliográfica de forma reversível (admin)."""
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    res = bibliographic_service.approve_review_association(
+        review_id,
+        admin_user_id=admin["id"],
+        merge_as_same_edition=payload.merge_as_same_edition,
+    )
+    if not res:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item de revisão não encontrado.")
+    log_admin_action(admin["id"], "approve_bibliographic_association", json.dumps(res))
+    return {"status": "success", **res}
+
+
+@app.post("/api/v2/bibliographic/review/{review_id}/revert")
+def api_v2_revert_review_association(
+    review_id: str,
+    request: Request,
+    response: Response,
+):
+    """Desfaz uma associação bibliográfica previamente aprovada sem perda de dados pessoais (admin)."""
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    res = bibliographic_service.revert_review_association(review_id, admin_user_id=admin["id"])
+    if not res:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Associação aprovada não encontrada.")
+    log_admin_action(admin["id"], "revert_bibliographic_association", json.dumps(res))
+    return {"status": "success", **res}
+
+
 if __name__ == "__main__":
     import uvicorn
 

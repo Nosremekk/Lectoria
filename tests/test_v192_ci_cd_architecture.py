@@ -54,7 +54,7 @@ def test_v192_phase112_yaml_and_version_invariants():
         _validate_yaml_syntax(target)
 
     assert config.APP_VERSION in ("1.9.2", "1.10.0")
-    assert database.SCHEMA_VERSION == 13
+    assert database.SCHEMA_VERSION in (13, 14)
 
 
 def test_v192_reusable_test_suite_contract():

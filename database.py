@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Generator, Optional
 import config
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 
 def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
@@ -160,6 +160,10 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 _apply_migration_v13(cursor)
                 cursor.execute("INSERT INTO schema_migrations (version) VALUES (13);")
 
+            if current_version < 14:
+                _apply_migration_v14(cursor)
+                cursor.execute("INSERT INTO schema_migrations (version) VALUES (14);")
+
             conn.commit()
         except Exception:
             conn.rollback()
@@ -177,6 +181,12 @@ def init_db(db_path: Optional[Path] = None) -> None:
             if not post_chk or post_chk[0] != "ok":
                 raise sqlite3.DatabaseError(
                     "Falha de integridade detectada após aplicar migração de schema."
+                )
+            cursor.execute("PRAGMA foreign_key_check;")
+            fk_issues = cursor.fetchall()
+            if fk_issues:
+                raise sqlite3.DatabaseError(
+                    f"Falha de integridade referencial detectada após migração ({len(fk_issues)} violações)."
                 )
 
 
@@ -2008,6 +2018,299 @@ def _apply_migration_v13(cursor: sqlite3.Cursor) -> None:
         WHERE length(trim(COALESCE(rationale, ''))) > 0;
         """
     )
+
+
+def _apply_migration_v14(cursor: sqlite3.Cursor) -> None:
+    """
+    Migração v14 (Fase 13.4 — Modelo Bibliográfico e Organização Inteligente):
+    1. Separa explicitamente Bibliotecas, Obras (`works`), Edições (`editions`),
+       Arquivos físicos (`books` — UUIDs preservados), Autores (`authors`, `work_authors`),
+       Séries (`series`), Editoras (`publishers`), Subcategorias (`subcategories`, `work_categories`),
+       Tags transversais (`tags`, `work_tags`), Permissões por fonte (`user_source_permissions`)
+       e Revisão de duplicatas/associações reversíveis (`bibliographic_review_items`).
+    2. Adiciona em `books` apenas colunas aditivas (`bib_work_id`, `edition_id`, `document_kind`,
+       `content_sha256_head`), preservando integralmente `books.id`, `books.work_id` legado,
+       caminhos, capas, campos manuais, progresso, anotações, desenhos, coleções, Atlas e clubes.
+    3. Executa backfill transacional, offline e conservador (DEC-03 Alternativa A).
+    """
+    # 1. Séries e Editoras
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS series (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL CHECK (length(trim(name)) >= 1),
+            sort_name TEXT NOT NULL,
+            normalized_key TEXT NOT NULL UNIQUE,
+            description TEXT DEFAULT '',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS publishers (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL CHECK (length(trim(name)) >= 1),
+            normalized_key TEXT NOT NULL UNIQUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+
+    # 2. Obras (works)
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS works (
+            id TEXT PRIMARY KEY,
+            canonical_title TEXT NOT NULL CHECK (length(trim(canonical_title)) >= 1),
+            sort_title TEXT NOT NULL,
+            original_title TEXT NULL,
+            original_language TEXT NULL,
+            synopsis TEXT NULL,
+            series_id TEXT NULL REFERENCES series(id) ON DELETE SET NULL,
+            series_index REAL NULL,
+            volume_label TEXT NULL,
+            document_kind TEXT NOT NULL DEFAULT 'book' CHECK (
+                document_kind IN ('book', 'academic_paper', 'handout', 'technical_doc', 'scanned', 'anthology', 'other')
+            ),
+            primary_edition_id TEXT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+
+    # 3. Edições / Traduções (editions)
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS editions (
+            id TEXT PRIMARY KEY,
+            work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+            title TEXT NOT NULL CHECK (length(trim(title)) >= 1),
+            subtitle TEXT NULL,
+            publisher_id TEXT NULL REFERENCES publishers(id) ON DELETE SET NULL,
+            publisher_name TEXT NULL,
+            publish_year INTEGER NULL,
+            language TEXT NULL,
+            isbn10 TEXT NULL,
+            isbn13 TEXT NULL,
+            edition_label TEXT NULL,
+            volume_label TEXT NULL,
+            page_count INTEGER DEFAULT 0,
+            translator_names TEXT NULL,
+            is_translation INTEGER NOT NULL DEFAULT 0 CHECK (is_translation IN (0, 1)),
+            cover_path TEXT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+
+    # 4. Autores e papéis (authors, work_authors)
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS authors (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL CHECK (length(trim(name)) >= 1),
+            sort_name TEXT NOT NULL,
+            normalized_key TEXT NOT NULL UNIQUE,
+            is_verified INTEGER NOT NULL DEFAULT 0 CHECK (is_verified IN (0, 1)),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS work_authors (
+            work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+            author_id TEXT NOT NULL REFERENCES authors(id) ON DELETE CASCADE,
+            role TEXT NOT NULL DEFAULT 'author' CHECK (
+                role IN ('author', 'coauthor', 'translator', 'editor', 'organizer', 'illustrator', 'contributor')
+            ),
+            display_order INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (work_id, author_id, role)
+        );
+        """
+    )
+
+    # 5. Hierarquia de Subcategorias e Tags transversais
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subcategories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+            name TEXT NOT NULL CHECK (length(trim(name)) >= 1),
+            normalized_key TEXT NOT NULL,
+            display_order INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(category_id, normalized_key)
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS work_categories (
+            work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+            category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+            subcategory_id INTEGER NULL REFERENCES subcategories(id) ON DELETE SET NULL,
+            is_manual INTEGER NOT NULL DEFAULT 0 CHECK (is_manual IN (0, 1)),
+            PRIMARY KEY (work_id, category_id)
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tags (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL CHECK (length(trim(name)) >= 1),
+            normalized_key TEXT NOT NULL UNIQUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS work_tags (
+            work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+            tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (work_id, tag_id)
+        );
+        """
+    )
+
+    # 6. Bibliotecas estruturais (físicas e virtuais) e permissões por fonte
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS libraries (
+            id TEXT PRIMARY KEY,
+            slug TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL CHECK (length(trim(name)) >= 1),
+            description TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL CHECK (kind IN ('physical', 'virtual')),
+            icon TEXT NOT NULL DEFAULT 'library',
+            display_order INTEGER NOT NULL DEFAULT 0,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS library_source_links (
+            library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+            source_id INTEGER NOT NULL REFERENCES library_sources(id) ON DELETE CASCADE,
+            PRIMARY KEY (library_id, source_id)
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS library_rules (
+            id TEXT PRIMARY KEY,
+            library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+            rule_type TEXT NOT NULL CHECK (
+                rule_type IN ('source', 'category', 'subcategory', 'tag', 'format', 'language', 'document_kind', 'path_prefix')
+            ),
+            rule_value TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS library_works (
+            library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+            work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+            added_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+            added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (library_id, work_id)
+        );
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_source_permissions (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            source_id INTEGER NOT NULL REFERENCES library_sources(id) ON DELETE CASCADE,
+            can_read INTEGER NOT NULL DEFAULT 1 CHECK (can_read IN (0, 1)),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, source_id)
+        );
+        """
+    )
+
+    # 7. Revisão de duplicatas e associações reversíveis
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS bibliographic_review_items (
+            id TEXT PRIMARY KEY,
+            review_type TEXT NOT NULL CHECK (
+                review_type IN (
+                    'identical_file',
+                    'same_edition_different_file',
+                    'possible_same_work',
+                    'possible_translation',
+                    'volume_separation',
+                    'ambiguous_association',
+                    'unclassified_document'
+                )
+            ),
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (
+                status IN ('pending', 'approved', 'rejected', 'reverted')
+            ),
+            primary_book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            secondary_book_id TEXT NULL REFERENCES books(id) ON DELETE CASCADE,
+            suggested_work_id TEXT NULL REFERENCES works(id) ON DELETE SET NULL,
+            suggested_edition_id TEXT NULL REFERENCES editions(id) ON DELETE SET NULL,
+            reason TEXT NOT NULL,
+            evidence_json TEXT NOT NULL DEFAULT '{}',
+            confidence REAL NOT NULL DEFAULT 0.0,
+            previous_state_json TEXT NULL,
+            resolved_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+            resolved_at TIMESTAMP NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+
+    # 8. Colunas aditivas em `books` (preservando books.id e books.work_id legado intactos)
+    cursor.execute("PRAGMA table_info(books);")
+    book_cols = {r["name"] for r in cursor.fetchall()}
+    if "bib_work_id" not in book_cols:
+        cursor.execute("ALTER TABLE books ADD COLUMN bib_work_id TEXT NULL REFERENCES works(id) ON DELETE SET NULL;")
+    if "edition_id" not in book_cols:
+        cursor.execute("ALTER TABLE books ADD COLUMN edition_id TEXT NULL REFERENCES editions(id) ON DELETE SET NULL;")
+    if "document_kind" not in book_cols:
+        cursor.execute("ALTER TABLE books ADD COLUMN document_kind TEXT NOT NULL DEFAULT 'book';")
+    if "content_sha256_head" not in book_cols:
+        cursor.execute("ALTER TABLE books ADD COLUMN content_sha256_head TEXT NULL;")
+
+    # 9. Índices de desempenho para evitar N+1 e full table scans
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_bib_work_id ON books(bib_work_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_edition_id ON books(edition_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_source_missing ON books(source_id, is_missing);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_file_hash ON books(file_hash);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_books_isbn13 ON books(isbn13);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_editions_work_id ON editions(work_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_editions_isbn13 ON editions(isbn13);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_works_series_id ON works(series_id, series_index);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_works_sort_title ON works(sort_title);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_works_doc_kind ON works(document_kind);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_work_authors_author ON work_authors(author_id, work_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_work_categories_cat_sub ON work_categories(category_id, subcategory_id, work_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_work_tags_tag ON work_tags(tag_id, work_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_library_works_work ON library_works(work_id, library_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_bib_review_status_type ON bibliographic_review_items(status, review_type);")
+
+    # 10. Backfill conservador, offline e transacional (DEC-03 Alternativa A)
+    from bibliographic_service import backfill_bibliographic_model_in_cursor
+
+    backfill_bibliographic_model_in_cursor(cursor)
 
 
 
