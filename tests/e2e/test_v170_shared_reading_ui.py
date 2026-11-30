@@ -160,7 +160,7 @@ def v170_e2e_server(tmp_path_factory):
 
 def _open_panel_for_user(page, base_url, token, club_name, read_title):
     page.context.add_cookies([{"name": "lectoria_session", "value": token, "domain": "127.0.0.1", "path": "/"}])
-    page.goto(base_url)
+    page.goto(f"{base_url}/classic")
     page.wait_for_selector("#tab-nav-clubs")
     page.click("#tab-nav-clubs")
     page.wait_for_selector(f".club-card:has-text('{club_name}')")

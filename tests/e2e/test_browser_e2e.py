@@ -236,11 +236,11 @@ def test_pdf_200_pages_no_involuntary_jump(e2e_server, browser_instance):
     page = context.new_page()
 
     # Configura modo de leitura contínuo
-    page.goto(f"{base_url}/")
+    page.goto(f"{base_url}/classic")
     page.evaluate("() => localStorage.setItem('lectoria_reader_mode', 'continuous')")
 
     # 1. Abre o documento
-    page.goto(f"{base_url}/")
+    page.goto(f"{base_url}/classic")
     page.evaluate("() => localStorage.setItem('lectoria_reader_mode', 'continuous')")
     page.goto(f"{base_url}/reader/{book_id}")
     page.wait_for_selector("#page-slot-1", state="visible", timeout=10000)
@@ -297,7 +297,7 @@ def test_pdf_drawing_and_eraser_gestures_no_scroll_fling(e2e_server, browser_ins
     context = browser_instance.new_context(viewport={"width": 1024, "height": 768})
     page = context.new_page()
 
-    page.goto(f"{base_url}/")
+    page.goto(f"{base_url}/classic")
     page.evaluate("() => localStorage.setItem('lectoria_reader_mode', 'continuous')")
     page.goto(f"{base_url}/reader/{book_id}")
     page.wait_for_selector("#page-slot-1", state="visible", timeout=10000)
@@ -835,7 +835,7 @@ def test_discovery_interface_and_modals_across_devices(e2e_server, browser_insta
     page = context.new_page()
 
     # 1. Abre a página principal
-    page.goto(f"{base_url}/")
+    page.goto(f"{base_url}/classic")
     page.wait_for_selector("#tab-nav-discovery", state="visible", timeout=10000)
 
     # 2. Alterna para a aba de Descoberta
@@ -951,7 +951,7 @@ def test_v152_mobile_refinement_layout_and_collapsible_filters(e2e_server, brows
 
     page = context.new_page()
 
-    page.goto(base_url)
+    page.goto(f"{base_url}/classic")
     page.wait_for_timeout(500)
 
     # Verifica overflow horizontal no discovery
@@ -1073,7 +1073,7 @@ def test_v160_reading_clubs_and_collective_reads_multiuser(e2e_server, browser_i
     page_a = context_a.new_page()
     page_a.on("dialog", lambda d: d.accept())
 
-    page_a.goto(base_url)
+    page_a.goto(f"{base_url}/classic")
     page_a.wait_for_timeout(400)
 
     # Navega para a aba de Clubes
@@ -1139,7 +1139,7 @@ def test_v160_reading_clubs_and_collective_reads_multiuser(e2e_server, browser_i
     page_b = context_b.new_page()
     page_b.on("dialog", lambda d: d.accept())
 
-    page_b.goto(base_url)
+    page_b.goto(f"{base_url}/classic")
     page_b.wait_for_selector("#tab-nav-clubs", state="visible", timeout=5000)
 
     page_b.click("#tab-nav-clubs")
@@ -1241,7 +1241,7 @@ def test_v160_reading_clubs_and_collective_reads_multiuser(e2e_server, browser_i
     page_c = context_c.new_page()
     page_c.on("dialog", lambda d: d.accept())
 
-    page_c.goto(base_url)
+    page_c.goto(f"{base_url}/classic")
     page_c.wait_for_timeout(400)
 
     # Carlos acessa a aba de Clubes

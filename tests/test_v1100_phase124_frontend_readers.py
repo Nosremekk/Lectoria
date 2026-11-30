@@ -100,7 +100,7 @@ def test_phase124_selective_html_scripts_and_asset_manifest(test_env):
     _create_minimal_pdf(test_env["library_dir"] / "p124_sample.pdf", num_pages=2)
     with TestClient(main.app) as client:
         _setup_admin(client)
-        r_home = client.get("/")
+        r_home = client.get("/classic")
         assert r_home.status_code == 200
         home_html = r_home.text
 
@@ -247,8 +247,8 @@ def test_phase124_browser_selective_loading_csp_enforce_and_pdf_epub_isolation()
                 console_errs = []
                 page.on("console", lambda m: console_errs.append(m.text) if m.type == "error" else None)
 
-                # 1. Home (/) em CSP enforce: carrega apenas app.js, sem knowledge.js nem shared_reading.js
-                page.goto(f"{base}/", wait_until="networkidle")
+                # 1. Interface clássica (/classic) em CSP enforce: carrega apenas app.js, sem knowledge.js nem shared_reading.js
+                page.goto(f"{base}/classic", wait_until="networkidle")
                 loaded_home = page.evaluate(
                     "() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname)"
                 )

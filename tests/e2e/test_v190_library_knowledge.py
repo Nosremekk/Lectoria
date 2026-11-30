@@ -194,7 +194,7 @@ def test_v190_library_book_details_knowledge_subtab(library_knowledge_server):
             lambda req: knowledge_reqs.append(req.url) if "/api/knowledge/" in req.url else None,
         )
 
-        page.goto(base_url, wait_until="networkidle")
+        page.goto(f"{base_url}/classic", wait_until="networkidle")
         # Switch to Library tab ("Biblioteca & Explorar") and open Book Details modal for Obra Alfa
         page.click("#tab-nav-library")
         page.wait_for_selector('.book-card[data-id="book_lib_alfa"]', timeout=10000)

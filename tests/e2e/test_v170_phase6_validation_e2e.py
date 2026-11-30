@@ -200,7 +200,7 @@ def test_phase6_spoilers_concurrency_responsive_and_covers(p6_e2e_server):
             page.on("pageerror", lambda err: console_errors.append(str(err)))
 
             # 1. Guarda de regressão das capas v1.6.3 na Biblioteca
-            page.goto(base_url)
+            page.goto(f"{base_url}/classic")
             page.wait_for_selector("#tab-nav-library", state="visible")
             page.click("#tab-nav-library")
             page.wait_for_selector(".books-grid .book-card .book-cover", state="visible", timeout=10000)

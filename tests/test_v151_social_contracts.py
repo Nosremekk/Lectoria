@@ -33,7 +33,11 @@ def test_v151_frontend_backend_version_alignment(client):
     assert status_res.status_code == 200
     assert status_res.json().get("version") == config.APP_VERSION
 
-    index_res = client.get("/")
+    root_res = client.get("/")
+    assert root_res.status_code == 200
+    assert f'data-app-version="{config.APP_VERSION}"' in root_res.text
+
+    index_res = client.get("/classic")
     assert index_res.status_code == 200
     html = index_res.text
     assert f'data-app-version="{config.APP_VERSION}"' in html

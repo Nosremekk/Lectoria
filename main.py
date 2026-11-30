@@ -1307,7 +1307,9 @@ def _build_rendered_html_response(html_file: Path, request: Request) -> Response
 @app.api_route("/me/{section:path}", methods=["GET", "HEAD"])
 @app.api_route("/settings", methods=["GET", "HEAD"])
 def serve_library_v2_shell(request: Request):
-    """Entrega a experiência principal da Biblioteca 2.0 (Fase 13.5)."""
+    """Entrega a experiência principal da Biblioteca 2.0 (Fase 13.5), preservando deep-links legados ?tab=..."""
+    if request.url.path == "/" and request.query_params.get("tab"):
+        return _build_rendered_html_response(static_path / "index.html", request)
     return _build_rendered_html_response(static_path / "library-v2.html", request)
 
 
