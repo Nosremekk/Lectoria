@@ -43,8 +43,8 @@ function parseSynopsisParagraphs(raw) {
       .replace(/<\s*\/?\s*(?:p|div|li|hr|h[1-6]|blockquote)[^>]*>/gi, "\n\n")
       .replace(/<[^>]+>/g, " ");
   }
-  const entities = { "&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'" };
-  text = text.replace(/&(nbsp|amp|lt|gt|quot|#39|apos);/gi, (m) => entities[m.toLowerCase()] || m);
+  const entities = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'" };
+  text = text.replace(/&(nbsp|amp|lt|gt|quot|#39|apos);/gi, (m, name) => entities[name.toLowerCase()] || m);
   return text
     .split(/\n{2,}/)
     .map((part) => part.replace(/\s+/g, " ").trim())
