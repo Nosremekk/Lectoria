@@ -71,3 +71,11 @@ Evidenciadas na validação com o acervo real (sem fusões destrutivas nem regra
 - Títulos contaminados por resíduos de nomes de arquivos.
 - Possíveis séries ainda não identificadas (ex.: volumes diferenciados por subtítulo).
 - Possíveis duplicidades bibliográficas pendentes de investigação administrativa.
+
+### C. Investigação Futura de Desempenho do PDF.js e Linearização (Fase 13.9)
+Registrada após o diagnóstico Tailscale Serve vs. SSH (sem ativar otimização global de PDFs nesta etapa):
+- Verificação real da linearização dos PDFs grandes com `qpdf --check-linearization`.
+- Investigação detalhada dos motivos pelos quais *Biologia Vol. 1* (`87,1 MB`, embora contenha `/Linearized` no cabeçalho) exigiu transferência integral (175 requisições `Range 206` = 100% do arquivo) antes de renderizar a primeira página.
+- Testes controlados com representações derivadas linearizadas (`qpdf --linearize`), preservando integralmente os arquivos originais imutáveis.
+- Avaliação do tamanho dos chunks (`rangeChunkSize`) e das opções de carregamento do PDF.js (`disableAutoFetch`, `disableStream`, `length`).
+- Avaliação segura de cache HTTP para representações imutáveis pinadas por hash, garantindo preservação rigorosa de autenticação, privacidade entre usuários e invalidação/isolamento após logout.
