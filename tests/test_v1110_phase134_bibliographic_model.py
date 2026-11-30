@@ -456,3 +456,38 @@ def test_phase134_real_collection_regressions_acronym_authors_and_single_volume_
     names = {s["name"].lower() for s in bs.list_series(1, "admin")["items"]}
     assert any("tópicos reais" in n or "topicos reais" in n for n in names)
     assert not any("avulso" in n for n in names)
+
+
+def test_phase134_numbered_titles_with_repeated_isbn_stay_separate_and_collection_name_not_author(test_env):
+    """Gabaritos MED 1/2 com ISBN repetido não podem ser agrupados; 'Quimica Feltre' não é autor."""
+    assert bs.titles_differ_by_number("Gabaritos MED 1 Completos", "Gabaritos MED 2 Completos")
+    assert not bs.titles_differ_by_number("Dom Casmurro 2016", "Dom Casmurro")
+
+    with database.get_db() as conn:
+        for bid, title, author in (
+            ("p134n-1", "Gabaritos MED 1 Completos", "Quimica Feltre"),
+            ("p134n-2", "Gabaritos MED 2 Completos", "Quimica Feltre"),
+        ):
+            conn.execute(
+                """
+                INSERT INTO books (id, source_id, title, author, filename, rel_path, filesize, page_count,
+                                   format, is_missing, isbn13, language)
+                VALUES (?, 1, ?, ?, ?, ?, 1000, 10, 'pdf', 0, '9788535902778', 'pt');
+                """,
+                (bid, title, author, f"{bid}.pdf", f"{bid}.pdf"),
+            )
+        bs.backfill_bibliographic_model_in_cursor(conn.cursor())
+        w1, w2 = [
+            conn.execute("SELECT bib_work_id FROM books WHERE id = ?;", (b,)).fetchone()[0]
+            for b in ("p134n-1", "p134n-2")
+        ]
+        assert w1 != w2
+        ed1, ed2 = [
+            conn.execute("SELECT edition_id FROM books WHERE id = ?;", (b,)).fetchone()[0]
+            for b in ("p134n-1", "p134n-2")
+        ]
+        assert ed1 != ed2
+
+    summary = bs.analyze_bibliographic_associations()
+    assert summary["volume_separation"] >= 1
+    assert summary["same_edition_different_file"] == 0

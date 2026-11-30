@@ -138,6 +138,21 @@ def parse_volume_number(text: Optional[str]) -> Optional[float]:
     return ROMAN_MAP.get(tok)
 
 
+NUMBER_TOKEN_RE = re.compile(r"(?<![\d.])\d{1,3}(?![\d.])")
+
+
+def title_number_tokens(title: Optional[str]) -> set:
+    """Números curtos (1-3 dígitos) do título, usados como evidência de volume/parte (ex.: 'Gabaritos MED 1')."""
+    if not title:
+        return set()
+    return {t.lstrip("0") or "0" for t in NUMBER_TOKEN_RE.findall(str(title))}
+
+
+def titles_differ_by_number(t1: Optional[str], t2: Optional[str]) -> bool:
+    n1, n2 = title_number_tokens(t1), title_number_tokens(t2)
+    return bool(n1 and n2 and n1 != n2)
+
+
 def infer_document_kind(title: Optional[str], filename: Optional[str], explicit_kind: Optional[str] = None) -> str:
     specialized = {"academic_paper", "handout", "technical_doc", "scanned", "anthology", "other"}
     if explicit_kind in specialized:
@@ -348,6 +363,9 @@ def _can_conservatively_group_by_isbn(
     if b_vol is not None and e_vol is not None and b_vol != e_vol:
         return False
 
+    if titles_differ_by_number(book_row.get("title"), existing_edition.get("title") or existing_work.get("canonical_title")):
+        return False
+
     b_lang = (book_row.get("language") or "").strip().lower()[:2]
     e_lang = (existing_edition.get("language") or "").strip().lower()[:2]
     if b_lang and e_lang and b_lang != e_lang:
@@ -415,6 +433,9 @@ def sync_book_to_bibliographic_cursor(
     isbn10 = clean_isbn(book_row.get("isbn10"))
 
     authors_roles = parse_authors_with_roles(book_row.get("author"))
+    # Autor idêntico ao título principal/série (ex.: 'Quimica Feltre') é nome de coleção, não pessoa autora
+    _main_key = normalize_key(main_title)
+    authors_roles = [(n, r) for n, r in authors_roles if normalize_key(n) != _main_key]
 
     work_id: Optional[str] = None
     edition_id: Optional[str] = None
@@ -812,13 +833,13 @@ def analyze_bibliographic_associations(
                         continue
                     v1 = parse_volume_number(primary.get("volume") or primary.get("title"))
                     v2 = parse_volume_number(other.get("volume") or other.get("title"))
-                    if v1 is not None and v2 is not None and v1 != v2:
+                    if (v1 is not None and v2 is not None and v1 != v2) or titles_differ_by_number(primary.get("title"), other.get("title")):
                         _add_review(
                             "volume_separation",
                             primary["id"],
                             other["id"],
-                            f"Volumes distintos ({v1:g} vs {v2:g}) compartilhando ISBN {isbn13}; mantidos separados.",
-                            {"isbn13": isbn13, "volumes": [v1, v2]},
+                            f"Volumes/partes distintos compartilhando ISBN {isbn13}; mantidos separados (possível ISBN repetido nos metadados).",
+                            {"isbn13": isbn13, "volumes": [v1, v2], "numbers": [sorted(title_number_tokens(primary.get("title"))), sorted(title_number_tokens(other.get("title")))]},
                             0.95,
                         )
                     else:
@@ -853,7 +874,7 @@ def analyze_bibliographic_associations(
                         continue
                     v1 = parse_volume_number(b1.get("volume") or b1.get("title"))
                     v2 = parse_volume_number(b2.get("volume") or b2.get("title"))
-                    if v1 is not None and v2 is not None and v1 != v2:
+                    if (v1 is not None and v2 is not None and v1 != v2) or titles_differ_by_number(b1.get("title"), b2.get("title")):
                         _add_review(
                             "volume_separation",
                             b1["id"],
