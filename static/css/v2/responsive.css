@@ -118,3 +118,29 @@
     gap: var(--v2-space-2);
   }
 }
+
+
+/* Fase 13.6: Responsividade da Página Bibliográfica da Obra */
+@media (max-width: 768px) {
+  .v2-work-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--v2-space-4);
+  }
+
+  .v2-work-cover-frame {
+    max-width: 190px;
+    margin: 0 auto;
+  }
+
+  .v2-work-title {
+    font-size: var(--v2-text-xl);
+  }
+
+  .v2-work-actions .v2-btn-primary {
+    width: 100%;
+  }
+
+  .v2-work-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -9,6 +9,7 @@ import { apiFetch } from "./core/http.js";
 import { createRouter } from "./core/router.js";
 import { mountShell } from "./layouts/shell.js";
 import { openLegacySurface } from "./adapters/legacy-bridge.js";
+import { renderWorkDetailView } from "./views/work-detail.js";
 import {
   createBookCard,
   createBookListItem,
@@ -1507,7 +1508,7 @@ async function boot() {
       { path: "/authors", handler: (ctx) => renderLibrariesView(layout.main, ctx, "authors") },
       { path: "/series", handler: (ctx) => renderLibrariesView(layout.main, ctx, "series") },
       { path: "/categories", handler: (ctx) => renderLibrariesView(layout.main, ctx, "categories") },
-      { path: "/book/:id", handler: (ctx) => renderBookDetailView(layout.main, ctx) },
+      { path: "/book/:id", handler: (ctx) => renderWorkDetailView(layout.main, ctx) },
       { path: "/author/:id", handler: (ctx) => renderAuthorOrSeriesView(layout.main, ctx, "author") },
       { path: "/series/:id", handler: (ctx) => renderAuthorOrSeriesView(layout.main, ctx, "series") },
       { path: "/search", handler: (ctx) => renderSearchView(layout.main, ctx) },

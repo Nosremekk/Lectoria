@@ -1658,11 +1658,13 @@ def get_work_detail(work_id: str, user_id: int, user_role: str = "reader") -> Op
         # Carrega apenas arquivos físicos autorizados desta obra
         file_rows = conn.execute(
             f"""
-            SELECT b.id, b.source_id, b.edition_id, b.title, b.filename, b.format,
+            SELECT b.id, b.source_id, b.edition_id, b.title, b.subtitle, b.filename, b.format,
                    b.filesize, b.page_count, b.isbn10, b.isbn13, b.language,
                    b.publisher, b.publish_year, b.edition, b.volume, b.cover_type,
                    b.identification_status, b.document_kind,
-                   rp.current_page, rp.progress_locator, rp.percentage, rp.updated_at AS last_read_at
+                   rp.current_page, rp.progress_locator, rp.percentage,
+                   COALESCE(rp.is_completed_manual, 0) AS is_completed_manual,
+                   rp.updated_at AS last_read_at
             FROM books b
             LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?
             WHERE b.bib_work_id = ? AND b.is_missing = 0 AND {src_sql}
@@ -1674,6 +1676,32 @@ def get_work_detail(work_id: str, user_id: int, user_role: str = "reader") -> Op
         # Se não há nenhum arquivo autorizado para este usuário, obra é invisível (anti-vazamento)
         if not file_rows:
             return None
+
+        authorized_book_ids = [r["id"] for r in file_rows]
+        ph_b = ",".join(["?"] * len(authorized_book_ids))
+
+        # Contagens pessoais por arquivo (destaques, notas, marcadores — estritamente user_id, zero N+1)
+        hl_counts = {
+            r["book_id"]: int(r["c"])
+            for r in conn.execute(
+                f"SELECT book_id, COUNT(*) AS c FROM highlights WHERE user_id = ? AND book_id IN ({ph_b}) GROUP BY book_id;",
+                [user_id] + authorized_book_ids,
+            ).fetchall()
+        }
+        note_counts = {
+            r["book_id"]: int(r["c"])
+            for r in conn.execute(
+                f"SELECT book_id, COUNT(*) AS c FROM notes WHERE user_id = ? AND book_id IN ({ph_b}) GROUP BY book_id;",
+                [user_id] + authorized_book_ids,
+            ).fetchall()
+        }
+        bm_counts = {
+            r["book_id"]: int(r["c"])
+            for r in conn.execute(
+                f"SELECT book_id, COUNT(*) AS c FROM bookmarks WHERE user_id = ? AND book_id IN ({ph_b}) GROUP BY book_id;",
+                [user_id] + authorized_book_ids,
+            ).fetchall()
+        }
 
         authorized_edition_ids = sorted({r["edition_id"] for r in file_rows if r["edition_id"]})
         editions_map: Dict[str, Dict[str, Any]] = {}
@@ -1689,11 +1717,74 @@ def get_work_detail(work_id: str, user_id: int, user_role: str = "reader") -> Op
                 ed["files"] = []
                 editions_map[ed["id"]] = ed
 
+        active_file: Optional[Dict[str, Any]] = None
         for fr in file_rows:
             fd = dict(fr)
+            cur_pg = int(fd.get("current_page") or 0)
+            pg_cnt = int(fd.get("page_count") or 0)
+            raw_pct = float(fd.get("percentage") or 0.0)
+            is_comp = bool(fd.get("is_completed_manual")) or raw_pct >= 99.5 or (pg_cnt > 1 and cur_pg >= pg_cnt)
+            if is_comp:
+                pct = 100.0
+            elif raw_pct > 0:
+                pct = round(min(100.0, raw_pct), 1)
+            elif pg_cnt > 0 and cur_pg > 0:
+                pct = round(min(100.0, (cur_pg / pg_cnt) * 100.0), 1)
+            else:
+                pct = 0.0
+            fd["progress_percent"] = pct
+            fd["is_completed"] = is_comp
+            fd["highlights_count"] = hl_counts.get(fd["id"], 0)
+            fd["notes_count"] = note_counts.get(fd["id"], 0)
+            fd["bookmarks_count"] = bm_counts.get(fd["id"], 0)
+
+            if fd.get("last_read_at") and (
+                active_file is None or (fd["last_read_at"] > (active_file.get("last_read_at") or ""))
+            ):
+                active_file = fd
+
             eid = fd.get("edition_id")
             if eid and eid in editions_map:
                 editions_map[eid]["files"].append(fd)
+
+        if active_file is None:
+            active_file = dict(file_rows[0])
+            active_file["progress_percent"] = 0.0
+            active_file["is_completed"] = False
+
+        # Estado pessoal (favorito, quero ler e coleções do usuário atual)
+        rev_row = conn.execute(
+            f"""
+            SELECT MAX(COALESCE(is_favorite, 0)) AS is_fav,
+                   MAX(COALESCE(want_to_read, 0)) AS is_wtr
+            FROM book_reviews
+            WHERE user_id = ? AND book_id IN ({ph_b});
+            """,
+            [user_id] + authorized_book_ids,
+        ).fetchone()
+        is_favorite = bool(rev_row["is_fav"]) if rev_row else False
+        want_to_read = bool(rev_row["is_wtr"]) if rev_row else False
+
+        user_collections = [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "contains_book": bool(r["has_book"]),
+            }
+            for r in conn.execute(
+                f"""
+                SELECT c.id, c.name,
+                       EXISTS (
+                           SELECT 1 FROM collection_books cb
+                           WHERE cb.collection_id = c.id AND cb.book_id IN ({ph_b})
+                       ) AS has_book
+                FROM collections c
+                WHERE c.user_id = ?
+                ORDER BY c.name ASC;
+                """,
+                authorized_book_ids + [user_id],
+            ).fetchall()
+        ]
 
         authors = [
             dict(r)
@@ -1737,9 +1828,41 @@ def get_work_detail(work_id: str, user_id: int, user_role: str = "reader") -> Op
             ).fetchall()
         ]
 
+        # Volumes da mesma série (estritamente autorizados por fonte, ordenados por series_index)
+        series_volumes: List[Dict[str, Any]] = []
+        if work["series_id"]:
+            sv_rows = conn.execute(
+                f"""
+                SELECT w2.id, w2.canonical_title, w2.series_index, w2.volume_label,
+                       MIN(b2.id) AS primary_book_id
+                FROM works w2
+                JOIN books b2 ON b2.bib_work_id = w2.id
+                WHERE w2.series_id = ? AND b2.is_missing = 0 AND {src_sql.replace('b.', 'b2.')}
+                GROUP BY w2.id
+                ORDER BY COALESCE(w2.series_index, 999999) ASC, w2.sort_title ASC;
+                """,
+                [work["series_id"]] + src_params,
+            ).fetchall()
+            if len(sv_rows) >= 2:
+                series_volumes = [
+                    {
+                        "id": r["id"],
+                        "title": r["canonical_title"],
+                        "series_index": r["series_index"],
+                        "volume_label": r["volume_label"],
+                        "primary_book_id": r["primary_book_id"],
+                        "is_current": r["id"] == work["id"],
+                    }
+                    for r in sv_rows
+                ]
+
+        editions_list = list(editions_map.values())
+        subtitle = next((e.get("subtitle") for e in editions_list if e.get("subtitle")), None)
+
         return {
             "id": work["id"],
             "title": work["canonical_title"],
+            "subtitle": subtitle,
             "original_title": work["original_title"],
             "original_language": work["original_language"],
             "synopsis": work["synopsis"],
@@ -1748,13 +1871,28 @@ def get_work_detail(work_id: str, user_id: int, user_role: str = "reader") -> Op
             "series_name": work["series_name"],
             "series_index": work["series_index"],
             "volume_label": work["volume_label"],
+            "series_volumes": series_volumes,
             "primary_book_id": file_rows[0]["id"],
             "authors": authors,
             "categories": categories,
             "tags": tags,
-            "editions": list(editions_map.values()),
-            "edition_count": len(editions_map),
+            "editions": editions_list,
+            "edition_count": len(editions_list),
             "file_count": len(file_rows),
+            "personal": {
+                "active_book_id": active_file["id"],
+                "current_page": int(active_file.get("current_page") or 0),
+                "page_count": int(active_file.get("page_count") or 0),
+                "progress_percent": float(active_file.get("progress_percent") or 0.0),
+                "is_completed": bool(active_file.get("is_completed")),
+                "last_read_at": active_file.get("last_read_at"),
+                "is_favorite": is_favorite,
+                "want_to_read": want_to_read,
+                "collections": user_collections,
+                "highlights_total": sum(hl_counts.values()),
+                "notes_total": sum(note_counts.values()),
+                "bookmarks_total": sum(bm_counts.values()),
+            },
         }
 
 
