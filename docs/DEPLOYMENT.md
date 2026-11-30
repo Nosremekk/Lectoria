@@ -143,7 +143,7 @@ python3 scripts/backup.py \
 
 ---
 
-## 8. Proxy Reverso e Acesso Privado (Opcional)
+## 6. Proxy Reverso e Acesso Privado (Opcional)
 
 O **Lectoria** não depende de nenhum proxy reverso específico nem de redes privadas específicas (como Tailscale ou Caddy). A aplicação funciona de forma autônoma em `127.0.0.1:8765` (ou na rede local) e pode ser publicada atrás de qualquer proxy reverso compatível com HTTP/1.1, HTTP/2 e requisições `Range` / `206 Partial Content` (ex.: Nginx, Caddy, Traefik, HAProxy).
 

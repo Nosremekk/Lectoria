@@ -93,8 +93,19 @@ Enriquecimento de `get_work_detail(work_id, user_id, user_role)` com consultas e
 
 ---
 
-## 6. Encerramento
+## 6. Encerramento e Aprovação Visual
 
-A Fase 13.6 está concluída, validada localmente e no ambiente isolado de staging com acervo real, mantendo a produção intocada na v1.10.0 e pronta para revisão do proprietário antes de iniciar a Fase 13.7.
+A Fase 13.6 foi **aprovada visualmente pelo proprietário**, com o registro dos itens abaixo:
 
-`PHASE_13_6_READY_FOR_OWNER_REVIEW`
+- **Correção `parseSynopsisParagraphs()` no staging**: aplicada localmente no commit `67ae08d` (posterior ao build de staging `9a1b0da`); será implantada e confirmada visualmente em *A peste* na atualização isolada do staging da Fase 13.7.
+- **Itens de acabamento visual registrados para fase posterior (não bloqueantes)**:
+  - Melhor aproveitamento do espaço ao lado da capa.
+  - Hierarquia mais clara entre ações primárias e secundárias.
+  - Uso de ícones acessíveis para ações secundárias.
+  - Sinopses com largura confortável de leitura e expansão opcional.
+  - Ficha bibliográfica mais compacta.
+  - Capas dos volumes na navegação de séries.
+  - Compactação das ações e do cabeçalho no mobile.
+  - Revisão das interações de coleções e seleção de edições.
+
+`PHASE_13_6_APPROVED`

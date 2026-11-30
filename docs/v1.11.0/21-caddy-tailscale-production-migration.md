@@ -169,4 +169,15 @@ Unidade dedicada `/etc/systemd/system/lectoria-proxy.service` (sem alterar globa
 2. **Transferência integral de *Biologia Vol. 1* (`87,1 MB`)**: os ~7,9–10,1 s atuais decorrem exclusivamente do PDF.js baixar os 175 chunks (100% do arquivo), item já planejado para investigação na **Fase 13.9** ([12-implementation-roadmap.md](12-implementation-roadmap.md)).
 3. **Renovação de certificado**: o timer semanal depende de `tailscaled.service` ativo e conectividade com Let's Encrypt via Tailscale; o certificado atual possui folga até fevereiro de 2027.
 
-`CADDY_TAILSCALE_PRODUCTION_MIGRATION_READY_FOR_OWNER_REVIEW`
+## 8. Aprovação Formal e Itens de Manutenção Futura
+
+- **Status**: **APROVADA FORMALMENTE PELO PROPRIETÁRIO** após validação funcional real em **Fedora, celular e tablet**.
+- **Infraestrutura preservada**: proxy `lectoria-proxy`, firewall, ACLs, certificados e demais serviços mantidos sem novas intervenções.
+- **Itens de manutenção futura registrados (sem ação imediata)**:
+  - Verificação da renovação efetiva do certificado quando próximo ao vencimento (`Feb 5 2027`).
+  - Supervisão contínua do processo `lectoria-proxy` pelo systemd.
+  - Validação da inicialização automática após um futuro reboot autorizado da VPS.
+  - Atualizações de segurança da imagem fixada `caddy@sha256:ce773ec7...` quando disponíveis.
+  - Limitação vigente da ACL IPv6 da tailnet (apenas IPv4 `100.82.105.34/32:443` liberado remotamente).
+
+`CADDY_TAILSCALE_PRODUCTION_MIGRATION_APPROVED`
