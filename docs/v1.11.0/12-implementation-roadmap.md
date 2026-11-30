@@ -45,3 +45,29 @@ flowchart LR
 | **13.9 — Mobile, leitores e acessibilidade** | Refinamento real de 360/390/768 px (barra inferior + drawer + bottom-sheet de filtros), alinhamento visual do leitor PDF/EPUB (`/reader/:id`) e auditoria WCAG AA / teclado. | `13.5`–`13.8` | Responsividade validada nos 6 breakpoints, alias `/reader.html` → `/reader/:id`, a11y. | Regressão no leitor PDF/EPUB ou coordenadas de anotações (mitigado por E2E dedicados). | E2E em viewports 360, 390, 768, 1024, 1366, 1920 px + testes de teclado e leitores. | Reverter commits da fase. | — |
 | **13.10 — Integração e validação** | Validação integral de migração `v13→v14` em cópia real do banco, segurança, benchmarks em staging isolado na VPS (`768 MiB`), memória/CPU e suíte completa + Docker. | `13.9` | Relatório de validação integrada, benchmarks Antes (`v1.10.0`) × Depois (`v1.11.0-rc`). | Degradação de performance ou RAM > 250 MiB (mitigado por profiling antes do release). | 100% testes unitários, API, E2E e Docker + benchmark staging verde. | Ajustes direcionados antes de publicar. | Aprovação para release `v1.11.0`. |
 | **13.11 — Publicação da v1.11.0** | Bump `APP_VERSION=1.11.0`, PR + CI, backup pré-deploy na VPS, merge em `main`, imagem imutável GHCR, deploy via `lectoria-auto-update`, validação Tailscale e Release. | `13.10` | Release `v1.11.0` em produção + relatório final de validação. | Falha de migração em produção (mitigado por backup `v13` pré-deploy + rollback por digest). | Healthcheck, invariantes de hardening, validação funcional e `NO_EXECUTABLE_CHANGE`. | Rollback para `v1.10.0` + restore `v13`. | Autorização expressa de deploy. |
+
+
+---
+
+## Observações Registradas pelo Proprietário após Aprovação da Fase 13.5
+
+### A. Itens de Acabamento Visual e Interação (Fases 13.8 / 13.9)
+- Avaliar fileiras horizontais com navegação por setas e gestos na página inicial (`/`) em *Continuar lendo*, *Adicionados recentemente* e *Redescobrir no acervo*, evitando que uma única seção ocupe toda a primeira tela.
+- Preservar a grade convencional na página `/libraries`.
+- Melhorar a representação visual das séries utilizando composições das capas dos volumes existentes.
+- Avaliar representação mais informativa para autores, sem depender de serviços externos de imagens.
+- Compactar o cabeçalho das bibliotecas no mobile.
+- Unificar os controles *Grade* e *Lista* em um componente segmentado responsivo.
+- Melhorar o contraste dos menus contextuais sobre as capas.
+- Corrigir o truncamento do placeholder do filtro de autores.
+- Preservar integralmente a identidade editorial e a sobriedade visual estabelecidas.
+
+### B. Evidências Bibliográficas para Revisão Administrativa (Fase 13.8)
+Evidenciadas na validação com o acervo real (sem fusões destrutivas nem regras codificadas para títulos específicos):
+- 89 das 193 obras ativas sem classificação temática.
+- Possíveis entidades de autores compostas indevidamente por múltiplos autores concatenados.
+- Capitalização inconsistente em títulos/autores antigos.
+- Nomes de autores incompletos ou truncados em metadados internos antigos.
+- Títulos contaminados por resíduos de nomes de arquivos.
+- Possíveis séries ainda não identificadas (ex.: volumes diferenciados por subtítulo).
+- Possíveis duplicidades bibliográficas pendentes de investigação administrativa.
