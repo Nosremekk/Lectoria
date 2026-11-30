@@ -1254,6 +1254,8 @@ def list_works(
     tag_id: Optional[str] = None,
     document_kind: Optional[str] = None,
     file_format: Optional[str] = None,
+    language: Optional[str] = None,
+    reading_status: Optional[str] = None,
     unclassified_only: bool = False,
     q: Optional[str] = None,
     sort: str = "title",
@@ -1261,7 +1263,8 @@ def list_works(
     offset: int = 0,
 ) -> Dict[str, Any]:
     """
-    Consulta paginada e sem N+1 de obras (`works`) com filtros hierárquicos e isolamento por fonte.
+    Consulta paginada e sem N+1 de obras (`works`) com filtros hierárquicos,
+    busca insensível a acentos por relevância e isolamento por fonte/usuário.
     """
     limit = max(1, min(int(limit), 100))
     offset = max(0, int(offset))
@@ -1336,68 +1339,185 @@ def list_works(
             where_clauses.append("lower(b.format) = lower(?)")
             params.append(file_format)
 
-        if q and q.strip():
-            like = f"%{q.strip()}%"
+        if language and language.strip():
+            lang_norm = language.strip().lower()[:2]
             where_clauses.append(
-                """(
-                    w.canonical_title LIKE ?
-                    OR COALESCE(w.original_title, '') LIKE ?
-                    OR COALESCE(b.author, '') LIKE ?
-                    OR COALESCE(b.isbn13, '') LIKE ?
-                    OR EXISTS (
-                        SELECT 1 FROM work_authors wa
-                        JOIN authors a ON a.id = wa.author_id
-                        WHERE wa.work_id = w.id AND a.name LIKE ?
-                    )
-                )"""
+                "(lower(substr(COALESCE(b.language, ''), 1, 2)) = ? OR lower(substr(COALESCE(w.original_language, ''), 1, 2)) = ?)"
             )
-            params.extend([like, like, like, like, like])
+            params.extend([lang_norm, lang_norm])
+
+        if reading_status in ("reading", "unstarted", "completed"):
+            if reading_status == "completed":
+                where_clauses.append(
+                    """EXISTS (
+                        SELECT 1 FROM books b2
+                        JOIN reading_progress rp2 ON rp2.book_id = b2.id AND rp2.user_id = ?
+                        WHERE b2.bib_work_id = w.id AND b2.is_missing = 0
+                          AND (COALESCE(rp2.is_completed_manual, 0) = 1
+                               OR COALESCE(rp2.percentage, 0) >= 99.5
+                               OR (b2.page_count > 1 AND rp2.current_page >= b2.page_count))
+                    )"""
+                )
+                params.append(user_id)
+            elif reading_status == "reading":
+                where_clauses.append(
+                    """EXISTS (
+                        SELECT 1 FROM books b2
+                        JOIN reading_progress rp2 ON rp2.book_id = b2.id AND rp2.user_id = ?
+                        WHERE b2.bib_work_id = w.id AND b2.is_missing = 0
+                          AND COALESCE(rp2.is_completed_manual, 0) = 0
+                          AND COALESCE(rp2.percentage, 0) < 99.5
+                          AND (rp2.current_page > 0 OR COALESCE(rp2.percentage, 0) > 0)
+                    )"""
+                )
+                params.append(user_id)
+            else:  # unstarted
+                where_clauses.append(
+                    """NOT EXISTS (
+                        SELECT 1 FROM books b2
+                        JOIN reading_progress rp2 ON rp2.book_id = b2.id AND rp2.user_id = ?
+                        WHERE b2.bib_work_id = w.id AND b2.is_missing = 0
+                          AND (rp2.current_page > 0 OR COALESCE(rp2.percentage, 0) > 0 OR COALESCE(rp2.is_completed_manual, 0) = 1)
+                    )"""
+                )
+                params.append(user_id)
 
         where_sql = " AND ".join(where_clauses)
+        q_clean = (q or "").strip()
+        q_norm = normalize_key(q_clean)
+        q_digits = re.sub(r"[^0-9xX]", "", q_clean)
 
-        order_map = {
-            "title": "w.sort_title ASC, w.id ASC",
-            "recent": "MAX(b.created_at) DESC, w.sort_title ASC",
-            "series": "COALESCE(w.series_index, 999999) ASC, w.sort_title ASC",
-            "year_desc": "COALESCE(MAX(b.publish_year), 0) DESC, w.sort_title ASC",
-        }
-        order_sql = order_map.get(sort, order_map["title"])
+        if q_clean and (q_norm or q_digits):
+            # Busca insensível a acentos e caixa com ordenação por relevância (zero dependência externa)
+            cand_rows = conn.execute(
+                f"""
+                SELECT w.id, w.canonical_title, w.sort_title, w.original_title, w.original_language,
+                       w.series_id, w.series_index, w.volume_label, w.document_kind,
+                       s.name AS series_name,
+                       COUNT(DISTINCT b.edition_id) AS edition_count,
+                       COUNT(DISTINCT b.id) AS file_count,
+                       MIN(b.id) AS primary_book_id,
+                       GROUP_CONCAT(DISTINCT lower(b.format)) AS formats_csv,
+                       MAX(b.publish_year) AS latest_year,
+                       MAX(b.created_at) AS latest_added_at,
+                       GROUP_CONCAT(DISTINCT COALESCE(b.isbn13, '')) AS isbns_csv,
+                       GROUP_CONCAT(DISTINCT COALESCE(b.isbn10, '')) AS isbn10s_csv,
+                       GROUP_CONCAT(DISTINCT COALESCE(b.author, '')) AS raw_authors_csv,
+                       COALESCE((
+                           SELECT GROUP_CONCAT(a.name, ' | ')
+                           FROM work_authors wa JOIN authors a ON a.id = wa.author_id
+                           WHERE wa.work_id = w.id
+                       ), '') AS norm_authors_csv,
+                       COALESCE((
+                           SELECT MIN(a.sort_name)
+                           FROM work_authors wa JOIN authors a ON a.id = wa.author_id
+                           WHERE wa.work_id = w.id
+                       ), 'zzz') AS first_author_sort
+                FROM works w
+                JOIN books b ON b.bib_work_id = w.id
+                LEFT JOIN series s ON s.id = w.series_id
+                WHERE {where_sql}
+                GROUP BY w.id;
+                """,
+                params,
+            ).fetchall()
 
-        total_row = conn.execute(
-            f"""
-            SELECT COUNT(DISTINCT w.id) AS total
-            FROM works w
-            JOIN books b ON b.bib_work_id = w.id
-            WHERE {where_sql};
-            """,
-            params,
-        ).fetchone()
-        total = int(total_row["total"] or 0)
+            q_tokens = [tok for tok in q_norm.split() if tok]
+            scored: List[Tuple[float, sqlite3.Row]] = []
+            for r in cand_rows:
+                t_norm = normalize_key(r["canonical_title"])
+                ot_norm = normalize_key(r["original_title"])
+                a_norm = normalize_key(f"{r['norm_authors_csv']} {r['raw_authors_csv']}")
+                s_norm = normalize_key(r["series_name"])
+                isbns_norm = re.sub(r"[^0-9xX]", "", f"{r['isbns_csv']} {r['isbn10s_csv']}")
 
-        if total == 0 or offset >= total:
-            return {"items": [], "total": total, "limit": limit, "offset": offset, "has_more": False}
+                rel = 0.0
+                if q_digits and len(q_digits) >= 8 and q_digits in isbns_norm:
+                    rel = 120.0
+                elif q_norm:
+                    if t_norm == q_norm:
+                        rel = 110.0
+                    elif t_norm.startswith(q_norm):
+                        rel = 95.0
+                    elif q_norm in t_norm:
+                        rel = 80.0
+                    elif ot_norm and q_norm in ot_norm:
+                        rel = 72.0
+                    elif a_norm and q_norm in a_norm:
+                        rel = 68.0
+                    elif s_norm and q_norm in s_norm:
+                        rel = 60.0
+                    elif q_tokens:
+                        hay = f"{t_norm} {ot_norm} {a_norm} {s_norm}"
+                        matched = sum(1 for tok in q_tokens if tok in hay)
+                        if matched == len(q_tokens):
+                            rel = 55.0
+                if rel > 0.0:
+                    scored.append((rel, r))
 
-        work_rows = conn.execute(
-            f"""
-            SELECT w.id, w.canonical_title, w.sort_title, w.original_title, w.original_language,
-                   w.series_id, w.series_index, w.volume_label, w.document_kind,
-                   s.name AS series_name,
-                   COUNT(DISTINCT b.edition_id) AS edition_count,
-                   COUNT(DISTINCT b.id) AS file_count,
-                   MIN(b.id) AS primary_book_id,
-                   GROUP_CONCAT(DISTINCT lower(b.format)) AS formats_csv,
-                   MAX(b.publish_year) AS latest_year,
-                   MAX(b.created_at) AS latest_added_at
-            FROM works w
-            JOIN books b ON b.bib_work_id = w.id
-            LEFT JOIN series s ON s.id = w.series_id
-            WHERE {where_sql}
-            GROUP BY w.id
-            ORDER BY {order_sql}
-            LIMIT ? OFFSET ?;
-            """,
-            params + [limit, offset],
-        ).fetchall()
+            if sort == "author":
+                scored.sort(key=lambda item: (item[1]["first_author_sort"] or "zzz", item[1]["sort_title"]))
+            elif sort == "recent":
+                scored.sort(key=lambda item: (item[1]["latest_added_at"] or "", item[1]["sort_title"]), reverse=True)
+            elif sort == "title":
+                scored.sort(key=lambda item: (item[1]["sort_title"], item[1]["id"]))
+            else:
+                scored.sort(key=lambda item: (-item[0], item[1]["sort_title"], item[1]["id"]))
+
+            total = len(scored)
+            if total == 0 or offset >= total:
+                return {"items": [], "total": total, "limit": limit, "offset": offset, "has_more": False}
+            work_rows = [r for _, r in scored[offset : offset + limit]]
+        else:
+            order_map = {
+                "title": "w.sort_title ASC, w.id ASC",
+                "author": "first_author_sort ASC, w.sort_title ASC, w.id ASC",
+                "recent": "MAX(b.created_at) DESC, w.sort_title ASC",
+                "series": "COALESCE(w.series_index, 999999) ASC, w.sort_title ASC",
+                "year_desc": "COALESCE(MAX(b.publish_year), 0) DESC, w.sort_title ASC",
+            }
+            order_sql = order_map.get(sort, order_map["title"])
+
+            total_row = conn.execute(
+                f"""
+                SELECT COUNT(DISTINCT w.id) AS total
+                FROM works w
+                JOIN books b ON b.bib_work_id = w.id
+                WHERE {where_sql};
+                """,
+                params,
+            ).fetchone()
+            total = int(total_row["total"] or 0)
+
+            if total == 0 or offset >= total:
+                return {"items": [], "total": total, "limit": limit, "offset": offset, "has_more": False}
+
+            work_rows = conn.execute(
+                f"""
+                SELECT w.id, w.canonical_title, w.sort_title, w.original_title, w.original_language,
+                       w.series_id, w.series_index, w.volume_label, w.document_kind,
+                       s.name AS series_name,
+                       COUNT(DISTINCT b.edition_id) AS edition_count,
+                       COUNT(DISTINCT b.id) AS file_count,
+                       MIN(b.id) AS primary_book_id,
+                       GROUP_CONCAT(DISTINCT lower(b.format)) AS formats_csv,
+                       MAX(b.publish_year) AS latest_year,
+                       MAX(b.created_at) AS latest_added_at,
+                       COALESCE((
+                           SELECT MIN(a.sort_name)
+                           FROM work_authors wa JOIN authors a ON a.id = wa.author_id
+                           WHERE wa.work_id = w.id
+                       ), 'zzz') AS first_author_sort
+                FROM works w
+                JOIN books b ON b.bib_work_id = w.id
+                LEFT JOIN series s ON s.id = w.series_id
+                WHERE {where_sql}
+                GROUP BY w.id
+                ORDER BY {order_sql}
+                LIMIT ? OFFSET ?;
+                """,
+                params + [limit, offset],
+            ).fetchall()
 
         work_ids = [r["id"] for r in work_rows]
         ph_w = ",".join(["?"] * len(work_ids))
@@ -1445,7 +1565,12 @@ def list_works(
         for pr in conn.execute(
             f"""
             SELECT b.bib_work_id,
-                   MAX(CASE WHEN b.page_count > 0 THEN MIN(1.0, CAST(rp.current_page AS REAL) / b.page_count) ELSE 0.0 END) AS max_pct
+                   MAX(CASE
+                       WHEN COALESCE(rp.is_completed_manual, 0) = 1 THEN 1.0
+                       WHEN COALESCE(rp.percentage, 0) > 0 THEN MIN(1.0, rp.percentage / 100.0)
+                       WHEN b.page_count > 0 THEN MIN(1.0, CAST(rp.current_page AS REAL) / b.page_count)
+                       ELSE 0.0
+                   END) AS max_pct
             FROM books b
             JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?
             WHERE b.bib_work_id IN ({ph_w}) AND b.is_missing = 0 AND {src_sql}
@@ -1455,10 +1580,27 @@ def list_works(
         ).fetchall():
             prog_by_work[pr["bib_work_id"]] = round(float(pr["max_pct"] or 0.0) * 100.0, 1)
 
+        # Batch load user favorite / want_to_read flags (zero N+1)
+        personal_by_work: Dict[str, Tuple[bool, bool]] = {}
+        for br in conn.execute(
+            f"""
+            SELECT b.bib_work_id,
+                   MAX(COALESCE(r.is_favorite, 0)) AS is_fav,
+                   MAX(COALESCE(r.want_to_read, 0)) AS is_wtr
+            FROM books b
+            JOIN book_reviews r ON r.book_id = b.id AND r.user_id = ?
+            WHERE b.bib_work_id IN ({ph_w}) AND b.is_missing = 0 AND {src_sql}
+            GROUP BY b.bib_work_id;
+            """,
+            [user_id] + work_ids + src_params,
+        ).fetchall():
+            personal_by_work[br["bib_work_id"]] = (bool(br["is_fav"]), bool(br["is_wtr"]))
+
         items = []
         for r in work_rows:
             wid = r["id"]
             formats = sorted({f for f in (r["formats_csv"] or "").split(",") if f})
+            is_fav, is_wtr = personal_by_work.get(wid, (False, False))
             items.append(
                 {
                     "id": wid,
@@ -1478,6 +1620,8 @@ def list_works(
                     "authors": authors_by_work.get(wid, []),
                     "categories": cats_by_work.get(wid, []),
                     "progress_percent": prog_by_work.get(wid, 0.0),
+                    "is_favorite": is_fav,
+                    "want_to_read": is_wtr,
                 }
             )
 
@@ -1540,6 +1684,8 @@ def get_work_detail(work_id: str, user_id: int, user_role: str = "reader") -> Op
                 authorized_edition_ids,
             ).fetchall():
                 ed = dict(er)
+                if ed.get("edition_label"):
+                    ed["edition_label"] = " ".join(str(ed["edition_label"]).split())
                 ed["files"] = []
                 editions_map[ed["id"]] = ed
 
@@ -1839,13 +1985,361 @@ def get_hierarchical_filters(
             or 0
         )
 
+        languages = [
+            {"code": r["lang"], "work_count": int(r["work_count"] or 0)}
+            for r in conn.execute(
+                f"""
+                SELECT lower(substr(trim(COALESCE(NULLIF(b.language, ''), w.original_language)), 1, 2)) AS lang,
+                       COUNT(DISTINCT w.id) AS work_count
+                FROM works w
+                JOIN books b ON b.bib_work_id = w.id
+                WHERE {where_sql}
+                  AND length(trim(COALESCE(NULLIF(b.language, ''), w.original_language, ''))) >= 2
+                GROUP BY lang
+                ORDER BY work_count DESC, lang ASC;
+                """,
+                base_params,
+            ).fetchall()
+            if r["lang"]
+        ]
+
+        formats = [
+            {"format": r["fmt"], "work_count": int(r["work_count"] or 0)}
+            for r in conn.execute(
+                f"""
+                SELECT lower(b.format) AS fmt, COUNT(DISTINCT b.bib_work_id) AS work_count
+                FROM books b
+                WHERE {where_sql} AND b.format IS NOT NULL AND trim(b.format) != ''
+                GROUP BY fmt
+                ORDER BY work_count DESC, fmt ASC;
+                """,
+                base_params,
+            ).fetchall()
+        ]
+
         return {
             "categories": categories,
             "subcategories": subcategories,
             "tags": tags,
             "document_kinds": doc_kinds,
+            "languages": languages,
+            "formats": formats,
             "unclassified_count": unclassified_count,
         }
+
+
+def _enrich_work_cards_by_ids(
+    conn: sqlite3.Connection,
+    work_ids: List[str],
+    user_id: int,
+    src_sql: str,
+    src_params: List[Any],
+) -> Dict[str, Dict[str, Any]]:
+    """Carrega em lote metadados compactos de cards para uma lista de work_ids (zero N+1)."""
+    if not work_ids:
+        return {}
+    ph = ",".join(["?"] * len(work_ids))
+    rows = conn.execute(
+        f"""
+        SELECT w.id, w.canonical_title, w.original_title, w.original_language,
+               w.series_id, w.series_index, w.volume_label, w.document_kind,
+               s.name AS series_name,
+               COUNT(DISTINCT b.edition_id) AS edition_count,
+               COUNT(DISTINCT b.id) AS file_count,
+               MIN(b.id) AS primary_book_id,
+               GROUP_CONCAT(DISTINCT lower(b.format)) AS formats_csv,
+               MAX(b.publish_year) AS latest_year
+        FROM works w
+        JOIN books b ON b.bib_work_id = w.id
+        LEFT JOIN series s ON s.id = w.series_id
+        WHERE w.id IN ({ph}) AND b.is_missing = 0 AND {src_sql}
+        GROUP BY w.id;
+        """,
+        work_ids + src_params,
+    ).fetchall()
+
+    authors_by_work: Dict[str, List[Dict[str, Any]]] = {}
+    for ar in conn.execute(
+        f"""
+        SELECT wa.work_id, a.id, a.name, wa.role
+        FROM work_authors wa
+        JOIN authors a ON a.id = wa.author_id
+        WHERE wa.work_id IN ({ph})
+        ORDER BY wa.display_order ASC, a.sort_name ASC;
+        """,
+        work_ids,
+    ).fetchall():
+        authors_by_work.setdefault(ar["work_id"], []).append(
+            {"id": ar["id"], "name": ar["name"], "role": ar["role"]}
+        )
+
+    prog_by_work: Dict[str, Dict[str, Any]] = {}
+    for pr in conn.execute(
+        f"""
+        SELECT b.bib_work_id, b.id AS book_id, rp.current_page, b.page_count,
+               CASE
+                   WHEN COALESCE(rp.is_completed_manual, 0) = 1 THEN 100.0
+                   WHEN COALESCE(rp.percentage, 0) > 0 THEN MIN(100.0, rp.percentage)
+                   WHEN b.page_count > 0 THEN MIN(100.0, (CAST(rp.current_page AS REAL) / b.page_count) * 100.0)
+                   ELSE 0.0
+               END AS pct,
+               rp.updated_at
+        FROM books b
+        JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?
+        WHERE b.bib_work_id IN ({ph}) AND b.is_missing = 0 AND {src_sql}
+        ORDER BY rp.updated_at DESC;
+        """,
+        [user_id] + work_ids + src_params,
+    ).fetchall():
+        if pr["bib_work_id"] not in prog_by_work:
+            prog_by_work[pr["bib_work_id"]] = {
+                "book_id": pr["book_id"],
+                "current_page": int(pr["current_page"] or 0),
+                "page_count": int(pr["page_count"] or 0),
+                "progress_percent": round(float(pr["pct"] or 0.0), 1),
+            }
+
+    personal_by_work: Dict[str, Tuple[bool, bool]] = {}
+    for br in conn.execute(
+        f"""
+        SELECT b.bib_work_id,
+               MAX(COALESCE(r.is_favorite, 0)) AS is_fav,
+               MAX(COALESCE(r.want_to_read, 0)) AS is_wtr
+        FROM books b
+        JOIN book_reviews r ON r.book_id = b.id AND r.user_id = ?
+        WHERE b.bib_work_id IN ({ph}) AND b.is_missing = 0 AND {src_sql}
+        GROUP BY b.bib_work_id;
+        """,
+        [user_id] + work_ids + src_params,
+    ).fetchall():
+        personal_by_work[br["bib_work_id"]] = (bool(br["is_fav"]), bool(br["is_wtr"]))
+
+    cards: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        wid = r["id"]
+        pinfo = prog_by_work.get(wid)
+        is_fav, is_wtr = personal_by_work.get(wid, (False, False))
+        cards[wid] = {
+            "id": wid,
+            "title": r["canonical_title"],
+            "original_title": r["original_title"],
+            "language": r["original_language"],
+            "document_kind": r["document_kind"],
+            "series_id": r["series_id"],
+            "series_name": r["series_name"],
+            "series_index": r["series_index"],
+            "volume_label": r["volume_label"],
+            "edition_count": int(r["edition_count"] or 0),
+            "file_count": int(r["file_count"] or 0),
+            "primary_book_id": pinfo["book_id"] if pinfo else r["primary_book_id"],
+            "formats": sorted({f for f in (r["formats_csv"] or "").split(",") if f}),
+            "publish_year": r["latest_year"],
+            "authors": authors_by_work.get(wid, []),
+            "progress_percent": pinfo["progress_percent"] if pinfo else 0.0,
+            "current_page": pinfo["current_page"] if pinfo else 0,
+            "page_count": pinfo["page_count"] if pinfo else 0,
+            "is_favorite": is_fav,
+            "want_to_read": is_wtr,
+        }
+    return cards
+
+
+def get_home_feed(user_id: int, user_role: str = "reader") -> Dict[str, Any]:
+    """
+    Constrói a página inicial pessoal (Fase 13.5) com regras locais, leves e explicáveis
+    (sem LLM, sem repetição de obras entre seções e com isolamento estrito por usuário/fonte).
+    """
+    from datetime import date
+
+    with get_db() as conn:
+        allowed_sources = get_allowed_source_ids(conn, user_id, user_role)
+        src_sql, src_params = _source_filter_sql("b", allowed_sources)
+
+        seen_work_ids: set[str] = set()
+
+        # 1. Continuar lendo (progresso real em andamento para este usuário)
+        cont_rows = conn.execute(
+            f"""
+            SELECT b.bib_work_id, MAX(rp.updated_at) AS last_read
+            FROM books b
+            JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?
+            WHERE b.is_missing = 0 AND b.bib_work_id IS NOT NULL AND {src_sql}
+              AND COALESCE(rp.is_completed_manual, 0) = 0
+              AND COALESCE(rp.percentage, 0) < 99.5
+              AND (rp.current_page > 0 OR COALESCE(rp.percentage, 0) > 0)
+            GROUP BY b.bib_work_id
+            ORDER BY last_read DESC
+            LIMIT 8;
+            """,
+            [user_id] + src_params,
+        ).fetchall()
+        cont_ids = [r["bib_work_id"] for r in cont_rows]
+        seen_work_ids.update(cont_ids)
+
+        # 2. Quero ler (lista pessoal explícita em book_reviews.want_to_read = 1)
+        wtr_rows = conn.execute(
+            f"""
+            SELECT b.bib_work_id, MAX(br.updated_at) AS marked_at
+            FROM books b
+            JOIN book_reviews br ON br.book_id = b.id AND br.user_id = ?
+            WHERE b.is_missing = 0 AND b.bib_work_id IS NOT NULL AND {src_sql}
+              AND br.want_to_read = 1
+            GROUP BY b.bib_work_id
+            ORDER BY marked_at DESC
+            LIMIT 16;
+            """,
+            [user_id] + src_params,
+        ).fetchall()
+        wtr_ids = [r["bib_work_id"] for r in wtr_rows if r["bib_work_id"] not in seen_work_ids][:8]
+        seen_work_ids.update(wtr_ids)
+
+        # 3. Adicionados recentemente (sem repetir obras já exibidas acima)
+        recent_rows = conn.execute(
+            f"""
+            SELECT b.bib_work_id, MAX(b.created_at) AS added_at
+            FROM books b
+            WHERE b.is_missing = 0 AND b.bib_work_id IS NOT NULL AND {src_sql}
+            GROUP BY b.bib_work_id
+            ORDER BY added_at DESC
+            LIMIT 28;
+            """,
+            src_params,
+        ).fetchall()
+        recent_ids = [r["bib_work_id"] for r in recent_rows if r["bib_work_id"] not in seen_work_ids][:10]
+        seen_work_ids.update(recent_ids)
+
+        # 4. Redescobrir (obras ainda não iniciadas pelo usuário, fora das seções anteriores, rotação diária determinística)
+        unstarted_rows = conn.execute(
+            f"""
+            SELECT DISTINCT b.bib_work_id
+            FROM books b
+            WHERE b.is_missing = 0 AND b.bib_work_id IS NOT NULL AND {src_sql}
+              AND NOT EXISTS (
+                  SELECT 1 FROM books b2
+                  JOIN reading_progress rp2 ON rp2.book_id = b2.id AND rp2.user_id = ?
+                  WHERE b2.bib_work_id = b.bib_work_id AND b2.is_missing = 0
+                    AND (rp2.current_page > 0 OR COALESCE(rp2.percentage, 0) > 0 OR COALESCE(rp2.is_completed_manual, 0) = 1)
+              );
+            """,
+            src_params + [user_id],
+        ).fetchall()
+        day_seed = f"{date.today().isoformat()}:{user_id}"
+        rediscover_pool = [r["bib_work_id"] for r in unstarted_rows if r["bib_work_id"] not in seen_work_ids]
+        rediscover_pool.sort(key=lambda wid: hashlib.md5(f"{day_seed}:{wid}".encode("utf-8")).hexdigest())
+        rediscover_ids = rediscover_pool[:8]
+
+        all_ids = cont_ids + wtr_ids + recent_ids + rediscover_ids
+        cards_map = _enrich_work_cards_by_ids(conn, all_ids, user_id, src_sql, src_params)
+
+        # 5. Atalhos de exploração (contagens exatas e autorizadas)
+        works_count = int(
+            conn.execute(
+                f"SELECT COUNT(DISTINCT b.bib_work_id) FROM books b WHERE b.is_missing = 0 AND b.bib_work_id IS NOT NULL AND {src_sql};",
+                src_params,
+            ).fetchone()[0]
+            or 0
+        )
+        authors_count = int(
+            conn.execute(
+                f"""
+                SELECT COUNT(DISTINCT wa.author_id)
+                FROM work_authors wa
+                JOIN books b ON b.bib_work_id = wa.work_id
+                WHERE b.is_missing = 0 AND {src_sql};
+                """,
+                src_params,
+            ).fetchone()[0]
+            or 0
+        )
+        series_count = int(
+            conn.execute(
+                f"""
+                SELECT COUNT(DISTINCT s.id)
+                FROM series s
+                JOIN works w ON w.series_id = s.id
+                JOIN books b ON b.bib_work_id = w.id
+                WHERE b.is_missing = 0 AND {src_sql}
+                  AND s.id IN (SELECT series_id FROM works WHERE series_id IS NOT NULL GROUP BY series_id HAVING COUNT(*) >= 2);
+                """,
+                src_params,
+            ).fetchone()[0]
+            or 0
+        )
+        categories_count = int(
+            conn.execute(
+                f"""
+                SELECT COUNT(DISTINCT wc.category_id)
+                FROM work_categories wc
+                JOIN books b ON b.bib_work_id = wc.work_id
+                WHERE b.is_missing = 0 AND {src_sql};
+                """,
+                src_params,
+            ).fetchone()[0]
+            or 0
+        )
+
+    return {
+        "continue_reading": [cards_map[wid] for wid in cont_ids if wid in cards_map],
+        "want_to_read": [cards_map[wid] for wid in wtr_ids if wid in cards_map],
+        "recently_added": [cards_map[wid] for wid in recent_ids if wid in cards_map],
+        "rediscover": [cards_map[wid] for wid in rediscover_ids if wid in cards_map],
+        "explore_shortcuts": {
+            "works": works_count,
+            "authors": authors_count,
+            "series": series_count,
+            "categories": categories_count,
+        },
+    }
+
+
+def search_catalog(
+    user_id: int,
+    user_role: str = "reader",
+    q: str = "",
+    library_id: Optional[str] = None,
+    category_id: Optional[int] = None,
+    subcategory_id: Optional[int] = None,
+    file_format: Optional[str] = None,
+    language: Optional[str] = None,
+    reading_status: Optional[str] = None,
+    sort: str = "relevance",
+    limit: int = 36,
+    offset: int = 0,
+) -> Dict[str, Any]:
+    """
+    Busca unificada insensível a acentos retornando obras por relevância, autores e séries compatíveis.
+    """
+    q_clean = (q or "").strip()
+    if not q_clean:
+        return {
+            "query": "",
+            "works": {"items": [], "total": 0, "limit": limit, "offset": offset, "has_more": False},
+            "authors": [],
+            "series": [],
+        }
+
+    works_res = list_works(
+        user_id=user_id,
+        user_role=user_role,
+        library_id=library_id,
+        category_id=category_id,
+        subcategory_id=subcategory_id,
+        file_format=file_format,
+        language=language,
+        reading_status=reading_status,
+        q=q_clean,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+    authors_res = list_authors(user_id=user_id, user_role=user_role, q=q_clean, limit=8, offset=0)
+    series_res = list_series(user_id=user_id, user_role=user_role, q=q_clean, limit=6, offset=0)
+    return {
+        "query": q_clean,
+        "works": works_res,
+        "authors": authors_res["items"],
+        "series": series_res["items"],
+    }
 
 
 def get_book_bibliographic_association(

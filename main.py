@@ -1294,23 +1294,27 @@ def _build_rendered_html_response(html_file: Path, request: Request) -> Response
 
 
 @app.api_route("/", methods=["GET", "HEAD"])
-def serve_library_page(request: Request):
-    """Entrega a página principal da biblioteca."""
-    return _build_rendered_html_response(static_path / "index.html", request)
-
-
 @app.api_route("/libraries", methods=["GET", "HEAD"])
 @app.api_route("/library/{library_id}", methods=["GET", "HEAD"])
 @app.api_route("/book/{book_id}", methods=["GET", "HEAD"])
+@app.api_route("/authors", methods=["GET", "HEAD"])
 @app.api_route("/author/{author_id}", methods=["GET", "HEAD"])
+@app.api_route("/series", methods=["GET", "HEAD"])
 @app.api_route("/series/{series_id}", methods=["GET", "HEAD"])
+@app.api_route("/categories", methods=["GET", "HEAD"])
 @app.api_route("/search", methods=["GET", "HEAD"])
 @app.api_route("/me", methods=["GET", "HEAD"])
 @app.api_route("/me/{section:path}", methods=["GET", "HEAD"])
 @app.api_route("/settings", methods=["GET", "HEAD"])
 def serve_library_v2_shell(request: Request):
-    """Entrega o shell modular da Fundação Frontend da Biblioteca 2.0 (Fase 13.2)."""
+    """Entrega a experiência principal da Biblioteca 2.0 (Fase 13.5)."""
     return _build_rendered_html_response(static_path / "library-v2.html", request)
+
+
+@app.api_route("/classic", methods=["GET", "HEAD"])
+def serve_classic_library_page(request: Request):
+    """Rota de compatibilidade documentada para a interface clássica (v1.x)."""
+    return _build_rendered_html_response(static_path / "index.html", request)
 
 
 @app.api_route("/admin", methods=["GET", "HEAD"])
@@ -5638,6 +5642,48 @@ class BibliographicReviewApprovePayload(BaseModel):
     merge_as_same_edition: bool = False
 
 
+@app.get("/api/v2/home")
+def api_v2_home_feed(request: Request, response: Response):
+    """Feed pessoal da página inicial (Continuar lendo, Quero ler, Adicionados recentemente, Redescobrir, Atalhos)."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return bibliographic_service.get_home_feed(user["id"], user.get("role", "reader"))
+
+
+@app.get("/api/v2/search")
+def api_v2_search_catalog(
+    request: Request,
+    response: Response,
+    q: str = Query(""),
+    library_id: Optional[str] = Query(None),
+    category_id: Optional[int] = Query(None),
+    subcategory_id: Optional[int] = Query(None),
+    file_format: Optional[str] = Query(None, alias="format"),
+    language: Optional[str] = Query(None),
+    reading_status: Optional[str] = Query(None),
+    sort: str = Query("relevance"),
+    limit: int = Query(36, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """Busca unificada insensível a acentos retornando obras por relevância, autores e séries."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return bibliographic_service.search_catalog(
+        user_id=user["id"],
+        user_role=user.get("role", "reader"),
+        q=q,
+        library_id=library_id,
+        category_id=category_id,
+        subcategory_id=subcategory_id,
+        file_format=file_format,
+        language=language,
+        reading_status=reading_status,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+
+
 @app.get("/api/v2/libraries")
 def api_v2_list_libraries(request: Request, response: Response):
     """Lista bibliotecas estruturais (físicas e virtuais) com contagens autorizadas."""
@@ -5682,6 +5728,8 @@ def api_v2_library_works(
     tag_id: Optional[str] = Query(None),
     document_kind: Optional[str] = Query(None),
     file_format: Optional[str] = Query(None, alias="format"),
+    language: Optional[str] = Query(None),
+    reading_status: Optional[str] = Query(None),
     unclassified_only: bool = Query(False),
     q: Optional[str] = Query(None),
     sort: str = Query("title"),
@@ -5702,6 +5750,8 @@ def api_v2_library_works(
         tag_id=tag_id,
         document_kind=document_kind,
         file_format=file_format,
+        language=language,
+        reading_status=reading_status,
         unclassified_only=unclassified_only,
         q=q,
         sort=sort,
@@ -5722,6 +5772,8 @@ def api_v2_list_works(
     tag_id: Optional[str] = Query(None),
     document_kind: Optional[str] = Query(None),
     file_format: Optional[str] = Query(None, alias="format"),
+    language: Optional[str] = Query(None),
+    reading_status: Optional[str] = Query(None),
     unclassified_only: bool = Query(False),
     q: Optional[str] = Query(None),
     sort: str = Query("title"),
@@ -5742,6 +5794,8 @@ def api_v2_list_works(
         tag_id=tag_id,
         document_kind=document_kind,
         file_format=file_format,
+        language=language,
+        reading_status=reading_status,
         unclassified_only=unclassified_only,
         q=q,
         sort=sort,

@@ -1,6 +1,7 @@
 /* Lectoria Biblioteca 2.0 — Tipografia Editorial e UI */
 .v2-page-title {
   margin: 0;
+  font-family: var(--v2-font-editorial);
   font-size: var(--v2-text-xl);
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -15,6 +16,7 @@
 
 .v2-section-title {
   margin: 0;
+  font-family: var(--v2-font-editorial);
   font-size: var(--v2-text-lg);
   font-weight: 600;
   letter-spacing: -0.01em;

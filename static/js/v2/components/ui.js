@@ -187,19 +187,34 @@ export function openContextMenu({ anchorEl, items = [] } = {}) {
   return close;
 }
 
-export function createLibraryCard({ title, subtitle = "", href = "/libraries", coverUrl = "" } = {}) {
+export function createLibraryCard({ title, subtitle = "", href = "/libraries", coverUrl = "", coverUrls = [] } = {}) {
   const link = el("a", "v2-library-card");
   link.href = href;
-  const media = el("div", "v2-library-card-media");
-  if (coverUrl) {
-    const img = document.createElement("img");
-    img.src = coverUrl;
-    img.alt = title;
-    img.loading = "lazy";
-    img.decoding = "async";
-    media.appendChild(img);
+  const urls = (Array.isArray(coverUrls) && coverUrls.length > 0)
+    ? coverUrls.slice(0, 4)
+    : (coverUrl ? [coverUrl] : []);
+
+  const collage = el("div", "v2-library-collage");
+  if (urls.length > 0) {
+    for (let i = 0; i < 4; i++) {
+      const slot = el("div", "v2-library-collage-slot");
+      const src = urls[i];
+      if (src) {
+        const img = document.createElement("img");
+        img.src = src;
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        slot.appendChild(img);
+      }
+      collage.appendChild(slot);
+    }
+  } else {
+    const empty = el("div", "v2-library-collage-empty");
+    empty.textContent = title || "Biblioteca";
+    collage.appendChild(empty);
   }
-  link.appendChild(media);
+  link.appendChild(collage);
   link.appendChild(el("span", "v2-library-card-title", title));
   if (subtitle) link.appendChild(el("span", "v2-library-card-meta", subtitle));
   return link;
@@ -220,6 +235,13 @@ export function createBookCard({ book, onMenuAction = null } = {}) {
   img.loading = "lazy";
   img.decoding = "async";
   coverLink.appendChild(img);
+
+  if (Number(book.edition_count || 0) > 1) {
+    coverLink.appendChild(el("span", "v2-edition-pill", `${book.edition_count} ed.`));
+  } else if (Number(book.file_count || 0) > 1) {
+    coverLink.appendChild(el("span", "v2-edition-pill", `${book.file_count} arq.`));
+  }
+
   card.appendChild(coverLink);
 
   if (typeof onMenuAction === "function") {
@@ -235,6 +257,8 @@ export function createBookCard({ book, onMenuAction = null } = {}) {
         items: [
           { label: "Abrir página da obra", onSelect: () => onMenuAction("details", book) },
           { label: "Ler agora", onSelect: () => onMenuAction("read", book) },
+          { label: book.is_favorite ? "Remover dos favoritos" : "Adicionar aos favoritos", onSelect: () => onMenuAction("toggle_favorite", book) },
+          { label: book.want_to_read ? "Remover de Quero ler" : "Adicionar a Quero ler", onSelect: () => onMenuAction("toggle_want_to_read", book) },
           { label: "Baixar arquivo original", onSelect: () => onMenuAction("download", book) },
         ],
       });
@@ -255,6 +279,63 @@ export function createBookCard({ book, onMenuAction = null } = {}) {
     card.appendChild(el("p", "v2-book-author", book.author));
   }
   return card;
+}
+
+export function createBookListItem({ book, onMenuAction = null } = {}) {
+  const row = el("article", "v2-book-list-item");
+  const bookHref = `/book/${encodeURIComponent(book.id)}`;
+
+  const coverLink = document.createElement("a");
+  coverLink.href = bookHref;
+  coverLink.setAttribute("aria-label", book.title || "Abrir obra");
+  const img = document.createElement("img");
+  img.className = "v2-book-list-thumb";
+  img.src = `/api/books/${encodeURIComponent(book.id)}/cover?variant=thumb`;
+  img.alt = "";
+  img.loading = "lazy";
+  img.decoding = "async";
+  coverLink.appendChild(img);
+
+  const meta = el("div", "v2-book-list-meta");
+  const titleLink = el("a", "v2-book-list-title", book.title || "Sem título");
+  titleLink.href = bookHref;
+  meta.appendChild(titleLink);
+
+  const subParts = [];
+  if (book.author) subParts.push(book.author);
+  if (book.format) subParts.push(book.format);
+  if (Number(book.edition_count || 0) > 1) subParts.push(`${book.edition_count} edições`);
+  else if (Number(book.file_count || 0) > 1) subParts.push(`${book.file_count} arquivos`);
+  if (Number(book.progress_percent || 0) > 0) subParts.push(`${Math.round(book.progress_percent)}% lido`);
+  meta.appendChild(el("div", "v2-book-list-sub", subParts.join(" · ")));
+
+  const actions = el("div", "v2-book-list-actions v2-row");
+  actions.style.gap = "0.4rem";
+  actions.appendChild(createButton({
+    label: "Ler",
+    variant: "primary",
+    onClick: () => onMenuAction && onMenuAction("read", book),
+  }));
+  const moreBtn = createButton({
+    label: "Ações",
+    variant: "secondary",
+    onClick: () => {
+      if (!onMenuAction) return;
+      openContextMenu({
+        anchorEl: moreBtn,
+        items: [
+          { label: "Abrir página da obra", onSelect: () => onMenuAction("details", book) },
+          { label: book.is_favorite ? "Remover dos favoritos" : "Adicionar aos favoritos", onSelect: () => onMenuAction("toggle_favorite", book) },
+          { label: book.want_to_read ? "Remover de Quero ler" : "Adicionar a Quero ler", onSelect: () => onMenuAction("toggle_want_to_read", book) },
+          { label: "Baixar arquivo original", onSelect: () => onMenuAction("download", book) },
+        ],
+      });
+    },
+  });
+  actions.appendChild(moreBtn);
+
+  row.append(coverLink, meta, actions);
+  return row;
 }
 
 export function openConfirmDialog({ title, description, confirmLabel = "Confirmar", cancelLabel = "Cancelar", danger = false } = {}) {

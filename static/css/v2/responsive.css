@@ -87,3 +87,34 @@
     grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
   }
 }
+
+
+/* Fase 13.5: Filtros mobile em drawer e atalhos responsivos */
+@media (max-width: 768px) {
+  .v2-desktop-filters {
+    display: none;
+  }
+
+  .v2-mobile-filter-trigger {
+    display: inline-flex;
+  }
+
+  .v2-shortcuts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .v2-library-strip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .v2-book-list-item {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .v2-book-list-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: var(--v2-space-2);
+  }
+}

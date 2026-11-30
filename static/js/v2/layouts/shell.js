@@ -173,7 +173,7 @@ export function mountShell({
 
   if (mode === "library") {
     addGroup("", [
-      { href: "/", label: "Início", icon: "home", external: true },
+      { href: "/", label: "Início", icon: "home" },
       { href: "/libraries", label: "Bibliotecas", icon: "library" },
       { href: "/search", label: "Busca", icon: "search" },
     ]);
@@ -220,7 +220,7 @@ export function mountShell({
     bottomNav.className = "v2-bottom-nav";
     bottomNav.setAttribute("aria-label", "Navegação móvel");
     const items = [
-      { href: "/", label: "Início", icon: "home", external: true },
+      { href: "/", label: "Início", icon: "home" },
       { href: "/libraries", label: "Bibliotecas", icon: "library" },
       { href: "/search", label: "Busca", icon: "search" },
       { href: "/me", label: "Meu espaço", icon: "user" },

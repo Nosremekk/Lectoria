@@ -739,7 +739,11 @@ def get_books(
         rows = cursor.fetchall()
         books = [dict(r) for r in rows]
 
+        from metadata_service import is_production_software_author
+
         for b in books:
+            if b.get("author") and is_production_software_author(b.get("author")):
+                b["author"] = None
             b["format"] = b.get("format") or ("epub" if b["filename"].lower().endswith(".epub") else "pdf")
             ctype = b.get("cover_type") or "none"
             b["cover_type"] = ctype

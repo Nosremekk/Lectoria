@@ -10,10 +10,10 @@
  */
 
 export const LEGACY_ADAPTER_REGISTRY = Object.freeze({
-  home: { target: "/", removeInPhase: "13.5" },
-  atlas: { target: "/?tab=atlas", removeInPhase: "13.7" },
-  clubs: { target: "/?tab=clubs", removeInPhase: "13.7" },
-  adminPanel: { target: "/?tab=admin", removeInPhase: "13.8" },
+  home: { target: "/classic", removeInPhase: "13.6" },
+  atlas: { target: "/classic?tab=atlas", removeInPhase: "13.7" },
+  clubs: { target: "/classic?tab=clubs", removeInPhase: "13.7" },
+  adminPanel: { target: "/classic?tab=admin", removeInPhase: "13.8" },
   reader: { target: "/reader/", removeInPhase: "13.9" },
 });
 
