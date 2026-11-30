@@ -33,6 +33,24 @@ const DOC_KIND_LABELS = Object.freeze({
   other: "Documento",
 });
 
+function parseSynopsisParagraphs(raw) {
+  if (!raw || !String(raw).trim()) return [];
+  let text = String(raw);
+  if (/<\/?[a-z][\s\S]*?>/i.test(text)) {
+    text = text
+      .replace(/<\s*(?:script|style)[^>]*>[\s\S]*?<\s*\/\s*(?:script|style)\s*>/gi, "")
+      .replace(/<\s*br\s*\/?>/gi, "\n")
+      .replace(/<\s*\/?\s*(?:p|div|li|hr|h[1-6]|blockquote)[^>]*>/gi, "\n\n")
+      .replace(/<[^>]+>/g, " ");
+  }
+  const entities = { "&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'" };
+  text = text.replace(/&(nbsp|amp|lt|gt|quot|#39|apos);/gi, (m) => entities[m.toLowerCase()] || m);
+  return text
+    .split(/\n{2,}/)
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
 const LANG_LABELS = Object.freeze({
   pt: "Português",
   por: "Português",
@@ -420,12 +438,15 @@ export async function renderWorkDetailView(main, ctx) {
     descSec.appendChild(createSectionHeader({ title: "Sobre a obra" }));
     const descBox = document.createElement("div");
     descBox.className = "v2-edition-box";
-    if (work.synopsis && work.synopsis.trim()) {
-      const p = document.createElement("p");
-      p.className = "v2-editorial-copy";
-      p.style.margin = "0";
-      p.textContent = work.synopsis.trim();
-      descBox.appendChild(p);
+    const synopsisParagraphs = parseSynopsisParagraphs(work.synopsis);
+    if (synopsisParagraphs.length > 0) {
+      synopsisParagraphs.forEach((paraText, idx) => {
+        const p = document.createElement("p");
+        p.className = "v2-editorial-copy";
+        p.style.margin = idx === 0 ? "0" : "0.75rem 0 0";
+        p.textContent = paraText;
+        descBox.appendChild(p);
+      });
     } else {
       const emptyDesc = document.createElement("p");
       emptyDesc.className = "v2-page-subtitle";
