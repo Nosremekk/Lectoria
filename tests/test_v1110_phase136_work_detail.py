@@ -11,16 +11,25 @@ import database
 
 def _ensure_admin_auth(client):
     st = client.get("/api/auth/status").json()
-    if not st.get("authenticated"):
-        tok = auth_service.create_session(1)
+    if not st.get("authenticated") or (st.get("user") or {}).get("role") != "admin":
+        with database.get_db() as conn:
+            row = conn.execute("SELECT id FROM users WHERE role = 'admin' AND is_active = 1 ORDER BY id ASC LIMIT 1;").fetchone()
+            admin_uid = int(row["id"]) if row else 1
+            if not row:
+                conn.execute("UPDATE users SET role = 'admin', is_active = 1 WHERE id = 1;")
+        tok = auth_service.create_session(admin_uid)
         client.cookies.set(auth_service.SESSION_COOKIE_NAME, tok)
+        client.get("/")
         st = client.get("/api/auth/status").json()
-    csrf = st.get("csrf_token", "")
-    return {"x-csrf-token": csrf} if csrf else {}
+    if not client.cookies.get("lectoria_csrf"):
+        client.get("/")
+    csrf = client.cookies.get("lectoria_csrf") or st.get("csrf_token") or ""
+    admin_uid = int((st.get("user") or {}).get("id") or 1)
+    return {"x-csrf-token": csrf} if csrf else {}, admin_uid
 
 
 def test_phase136_work_detail_complete_incomplete_editions_series_and_isolation(client, test_env):
-    headers = _ensure_admin_auth(client)
+    headers, admin_uid = _ensure_admin_auth(client)
     inserted_books = ("p136-pdf", "p136-epub", "p136-en", "p136-v1", "p136-v2", "p136-inc", "p136-priv")
 
     try:
@@ -70,12 +79,12 @@ def test_phase136_work_detail_complete_incomplete_editions_series_and_isolation(
                 (dom_wid,),
             )
 
-            # Dados pessoais do admin (user 1)
-            conn.execute("INSERT OR REPLACE INTO reading_progress (user_id, book_id, current_page, total_pages, percentage) VALUES (1, 'p136-pdf', 110, 220, 50.0);")
-            conn.execute("INSERT OR REPLACE INTO highlights (id, book_id, user_id, page, selected_text, rects_json, color) VALUES ('hl-136', 'p136-pdf', 1, 110, 'Olhos de ressaca', '[]', 'yellow');")
-            conn.execute("INSERT OR REPLACE INTO notes (id, book_id, user_id, page, content) VALUES ('nt-136', 'p136-pdf', 1, 110, 'Nota pessoal');")
-            conn.execute("INSERT OR REPLACE INTO book_reviews (book_id, user_id, is_favorite, want_to_read) VALUES ('p136-pdf', 1, 1, 0);")
-            conn.execute("INSERT OR REPLACE INTO collections (id, name, description, user_id) VALUES (1361, 'Coleção Admin 136', 'Privada', 1);")
+            # Dados pessoais do admin autenticado
+            conn.execute("INSERT OR REPLACE INTO reading_progress (user_id, book_id, current_page, total_pages, percentage) VALUES (?, 'p136-pdf', 110, 220, 50.0);", (admin_uid,))
+            conn.execute("INSERT OR REPLACE INTO highlights (id, book_id, user_id, page, selected_text, rects_json, color) VALUES ('hl-136', 'p136-pdf', ?, 110, 'Olhos de ressaca', '[]', 'yellow');", (admin_uid,))
+            conn.execute("INSERT OR REPLACE INTO notes (id, book_id, user_id, page, content) VALUES ('nt-136', 'p136-pdf', ?, 110, 'Nota pessoal');", (admin_uid,))
+            conn.execute("INSERT OR REPLACE INTO book_reviews (book_id, user_id, is_favorite, want_to_read) VALUES ('p136-pdf', ?, 1, 0);", (admin_uid,))
+            conn.execute("INSERT OR REPLACE INTO collections (id, name, description, user_id) VALUES (1361, 'Coleção Admin 136', 'Privada', ?);", (admin_uid,))
             conn.execute("INSERT OR REPLACE INTO collection_books (collection_id, book_id) VALUES (1361, 'p136-pdf');")
 
         # 1. Obra completa com múltiplas edições, múltiplos autores, categorias e estado pessoal

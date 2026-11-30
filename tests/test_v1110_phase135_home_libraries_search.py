@@ -12,16 +12,25 @@ import database
 
 def _ensure_admin_auth(client):
     st = client.get("/api/auth/status").json()
-    if not st.get("authenticated"):
-        tok = auth_service.create_session(1)
+    if not st.get("authenticated") or (st.get("user") or {}).get("role") != "admin":
+        with database.get_db() as conn:
+            row = conn.execute("SELECT id FROM users WHERE role = 'admin' AND is_active = 1 ORDER BY id ASC LIMIT 1;").fetchone()
+            admin_uid = int(row["id"]) if row else 1
+            if not row:
+                conn.execute("UPDATE users SET role = 'admin', is_active = 1 WHERE id = 1;")
+        tok = auth_service.create_session(admin_uid)
         client.cookies.set(auth_service.SESSION_COOKIE_NAME, tok)
+        client.get("/")
         st = client.get("/api/auth/status").json()
-    csrf = st.get("csrf_token", "")
-    return {"x-csrf-token": csrf} if csrf else {}
+    if not client.cookies.get("lectoria_csrf"):
+        client.get("/")
+    csrf = client.cookies.get("lectoria_csrf") or st.get("csrf_token") or ""
+    admin_uid = int((st.get("user") or {}).get("id") or 1)
+    return {"x-csrf-token": csrf} if csrf else {}, admin_uid
 
 
 def test_phase135_root_and_classic_routes_and_classic_indesign_sanitization(client, test_env):
-    headers = _ensure_admin_auth(client)
+    headers, _ = _ensure_admin_auth(client)
 
     # / agora entrega o shell Biblioteca 2.0; /classic preserva a interface clássica
     r_root = client.get("/")
@@ -54,7 +63,7 @@ def test_phase135_root_and_classic_routes_and_classic_indesign_sanitization(clie
 
 
 def test_phase135_home_feed_dedup_user_isolation_search_and_filters(client, test_env):
-    headers = _ensure_admin_auth(client)
+    headers, admin_uid = _ensure_admin_auth(client)
     inserted = ("p135-cont", "p135-wtr", "p135-rec", "p135-red", "p135-en", "p135-priv")
 
     try:
@@ -86,9 +95,9 @@ def test_phase135_home_feed_dedup_user_isolation_search_and_filters(client, test
             conn.execute("INSERT OR IGNORE INTO book_categories (book_id, category_id, subcategory) VALUES ('p135-rec', 1, 'Filosofia Moderna');")
             bs.backfill_bibliographic_model_in_cursor(conn.cursor())
 
-            # Progresso real e Quero ler do admin (user 1)
-            conn.execute("INSERT OR REPLACE INTO reading_progress (user_id, book_id, current_page, total_pages, percentage) VALUES (1, 'p135-cont', 90, 300, 30.0);")
-            conn.execute("INSERT OR REPLACE INTO book_reviews (book_id, user_id, is_favorite, want_to_read) VALUES ('p135-wtr', 1, 1, 1);")
+            # Progresso real e Quero ler do admin autenticado
+            conn.execute("INSERT OR REPLACE INTO reading_progress (user_id, book_id, current_page, total_pages, percentage) VALUES (?, 'p135-cont', 90, 300, 30.0);", (admin_uid,))
+            conn.execute("INSERT OR REPLACE INTO book_reviews (book_id, user_id, is_favorite, want_to_read) VALUES ('p135-wtr', ?, 1, 1);", (admin_uid,))
 
         # 1. Home feed para admin: sem repetição entre seções e com atalhos reais
         r_home = client.get("/api/v2/home", headers=headers)
