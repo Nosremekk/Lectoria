@@ -229,7 +229,7 @@ def test_phase134_apis_hierarchy_duplicates_reversion_isolation_and_backup(clien
     status_resp = client.get("/api/auth/status").json()
     if not status_resp.get("authenticated"):
         tok = auth_service.create_session(1)
-        client.cookies.set(config.SESSION_COOKIE_NAME, tok)
+        client.cookies.set(auth_service.SESSION_COOKIE_NAME, tok)
         status_resp = client.get("/api/auth/status").json()
     csrf_token = status_resp.get("csrf_token", "")
     admin_headers = {"x-csrf-token": csrf_token} if csrf_token else {}

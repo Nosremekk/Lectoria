@@ -14,7 +14,7 @@ def _ensure_admin_auth(client):
     st = client.get("/api/auth/status").json()
     if not st.get("authenticated"):
         tok = auth_service.create_session(1)
-        client.cookies.set(config.SESSION_COOKIE_NAME, tok)
+        client.cookies.set(auth_service.SESSION_COOKIE_NAME, tok)
         st = client.get("/api/auth/status").json()
     csrf = st.get("csrf_token", "")
     return {"x-csrf-token": csrf} if csrf else {}

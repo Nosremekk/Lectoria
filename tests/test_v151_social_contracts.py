@@ -421,7 +421,7 @@ def test_v151_browser_e2e_social_ui_flow():
                 pytest.skip(f"Chromium indisponível: {exc}")
 
             page = browser.new_page(viewport={"width": 1366, "height": 850})
-            page.goto(base_url, wait_until="networkidle")
+            page.goto(f"{base_url}/classic", wait_until="networkidle")
 
             # Configura o admin inicial se o modal de setup abrir
             if page.locator("#modal-auth.active").count() > 0:
