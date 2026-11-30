@@ -548,7 +548,7 @@ async function renderLibrariesView(main, ctx, forcedTab = null) {
       libGrid.className = "v2-library-grid";
       for (const lib of libraries) {
         const coverUrls = (lib.sample_book_ids || []).slice(0, 4).map(
-          (bid) => `/api/books/${encodeURIComponent(bid)}/cover?variant=thumb`
+          (bid) => `/api/books/${encodeURIComponent(bid)}/cover?variant=card`
         );
         libGrid.appendChild(createLibraryCard({
           title: lib.name,
@@ -575,7 +575,7 @@ async function renderLibrariesView(main, ctx, forcedTab = null) {
       thumbs.className = "v2-library-strip-thumbs";
       for (const bid of (only.sample_book_ids || []).slice(0, 4)) {
         const img = document.createElement("img");
-        img.src = `/api/books/${encodeURIComponent(bid)}/cover?variant=thumb`;
+        img.src = `/api/books/${encodeURIComponent(bid)}/cover?variant=card`;
         img.alt = "";
         img.loading = "lazy";
         thumbs.appendChild(img);

@@ -290,7 +290,7 @@ export function createBookListItem({ book, onMenuAction = null } = {}) {
   coverLink.setAttribute("aria-label", book.title || "Abrir obra");
   const img = document.createElement("img");
   img.className = "v2-book-list-thumb";
-  img.src = `/api/books/${encodeURIComponent(book.id)}/cover?variant=thumb`;
+  img.src = `/api/books/${encodeURIComponent(book.id)}/cover?variant=card`;
   img.alt = "";
   img.loading = "lazy";
   img.decoding = "async";
