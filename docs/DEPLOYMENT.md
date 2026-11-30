@@ -140,3 +140,19 @@ python3 scripts/backup.py \
 3. Restaure a biblioteca original de livros PDF/EPUB em `/caminho/books` (montada como `:ro`) a partir da cópia externa do administrador.
 4. Restaure o snapshot mais recente (`lectoria.db` + capas) com `scripts/backup.py --restore <snapshot> --target-dir /caminho/data`.
 5. Ajuste permissões `1000:1000` em `data/` e `backups/` (se usando bind mounts) e suba o container (`docker compose up -d`), validando `/api/health`, login e abertura de um PDF e um EPUB.
+
+---
+
+## 8. Proxy Reverso e Acesso Privado (Opcional)
+
+O **Lectoria** não depende de nenhum proxy reverso específico nem de redes privadas específicas (como Tailscale ou Caddy). A aplicação funciona de forma autônoma em `127.0.0.1:8765` (ou na rede local) e pode ser publicada atrás de qualquer proxy reverso compatível com HTTP/1.1, HTTP/2 e requisições `Range` / `206 Partial Content` (ex.: Nginx, Caddy, Traefik, HAProxy).
+
+### Requisitos Genéricos para Proxy Reverso
+Ao posicionar o Lectoria atrás de um proxy reverso HTTPS, garanta:
+- **Preservação de `Range` / `206 Partial Content`** e `Accept-Ranges: bytes` (essencial para o carregamento em blocos de 512 KiB do PDF.js).
+- **Sem bufferização de resposta em streaming** (ex.: `flush_interval -1` no Caddy ou `proxy_buffering off` no Nginx) e sem compressão gzip/brotli forçada sobre `application/pdf`.
+- **Encaminhamento de cabeçalhos**: `Host`, `X-Real-IP` e `X-Forwarded-Proto`.
+- **Menor privilégio**: executar o proxy como usuário não-root com bind explícito apenas nas interfaces desejadas.
+
+> [!NOTE]
+> A documentação da topologia particular de acesso privado do proprietário (Caddy dedicado sobre interface Tailscale na VPS) encontra-se separada em [docs/v1.11.0/21-caddy-tailscale-production-migration.md](v1.11.0/21-caddy-tailscale-production-migration.md) e não constitui requisito de instalação do projeto open source.
