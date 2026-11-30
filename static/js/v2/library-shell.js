@@ -11,6 +11,20 @@ import { mountShell } from "./layouts/shell.js";
 import { openLegacySurface } from "./adapters/legacy-bridge.js";
 import { renderWorkDetailView } from "./views/work-detail.js";
 import {
+  renderCollectionsView,
+  renderCommunityView,
+  renderMySpaceOverview,
+  renderNotebookView,
+  renderPersonalListView,
+  renderSettingsView,
+} from "./views/my-space.js";
+import { renderAtlasView } from "./views/atlas.js";
+import {
+  renderClubDetailView,
+  renderClubsListView,
+  renderCollectiveReadView,
+} from "./views/clubs.js";
+import {
   createBookCard,
   createBookListItem,
   createButton,
@@ -1512,13 +1526,17 @@ async function boot() {
       { path: "/author/:id", handler: (ctx) => renderAuthorOrSeriesView(layout.main, ctx, "author") },
       { path: "/series/:id", handler: (ctx) => renderAuthorOrSeriesView(layout.main, ctx, "series") },
       { path: "/search", handler: (ctx) => renderSearchView(layout.main, ctx) },
-      { path: "/me", handler: () => renderTransitionBridgeView(layout.main, { title: "Meu espaço", description: "Favoritos, coleções, caderno, Atlas e clubes.", legacyKey: "home" }) },
-      { path: "/me/favorites", handler: () => renderTransitionBridgeView(layout.main, { title: "Favoritos", description: "Suas obras marcadas como favoritas.", legacyKey: "home" }) },
-      { path: "/me/want-to-read", handler: () => renderTransitionBridgeView(layout.main, { title: "Quero ler", description: "Sua lista de próximas leituras.", legacyKey: "home" }) },
-      { path: "/me/collections", handler: () => renderTransitionBridgeView(layout.main, { title: "Coleções", description: "Suas coleções pessoais.", legacyKey: "home" }) },
-      { path: "/me/atlas", handler: () => renderTransitionBridgeView(layout.main, { title: "Atlas", description: "Conhecimento conectado, conceitos e reflexões.", legacyKey: "atlas" }) },
-      { path: "/me/clubs", handler: () => renderTransitionBridgeView(layout.main, { title: "Clubes", description: "Clubes de leitura e leituras coletivas.", legacyKey: "clubs" }) },
-      { path: "/settings", handler: () => renderTransitionBridgeView(layout.main, { title: "Configurações", description: "Perfil, privacidade e preferências pessoais.", legacyKey: "home" }) },
+      { path: "/me", handler: (ctx) => renderMySpaceOverview(layout.main, ctx, auth.user) },
+      { path: "/me/favorites", handler: (ctx) => renderPersonalListView(layout.main, ctx, "favorites") },
+      { path: "/me/want-to-read", handler: (ctx) => renderPersonalListView(layout.main, ctx, "want-to-read") },
+      { path: "/me/collections", handler: (ctx) => renderCollectionsView(layout.main, ctx) },
+      { path: "/me/notebook", handler: (ctx) => renderNotebookView(layout.main, ctx) },
+      { path: "/me/community", handler: (ctx) => renderCommunityView(layout.main, ctx) },
+      { path: "/me/atlas", handler: (ctx) => renderAtlasView(layout.main, ctx) },
+      { path: "/me/clubs", handler: (ctx) => renderClubsListView(layout.main, ctx) },
+      { path: "/me/clubs/:id", handler: (ctx) => renderClubDetailView(layout.main, ctx) },
+      { path: "/me/clubs/:id/readings/:rid", handler: (ctx) => renderCollectiveReadView(layout.main, ctx) },
+      { path: "/settings", handler: (ctx) => renderSettingsView(layout.main, ctx) },
     ],
     notFoundHandler: () => {
       layout.main.innerHTML = "";

@@ -2577,3 +2577,206 @@ def list_review_items(
             items.append(d)
 
         return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+def get_my_space_overview(user_id: int, user_role: str = "reader") -> Dict[str, Any]:
+    """
+    Retorna visão pessoal consolidada para Meu Espaço (`/me/*` — Fase 13.7):
+    estatísticas reais de leitura, em andamento, histórico, favoritos, quero ler,
+    avaliações/resenhas pessoais e caderno de destaques/notas.
+    Isolamento estrito por user_id e fontes autorizadas (zero N+1).
+    """
+    with get_db() as conn:
+        allowed_sources = get_allowed_source_ids(conn, user_id, user_role)
+        src_sql, src_params = _source_filter_sql("b", allowed_sources)
+
+        def _row_to_book_item(r) -> Dict[str, Any]:
+            pct = round(float(r["percentage"] or 0.0), 1)
+            is_done = bool(r["is_completed_manual"]) or pct >= 98.0
+            return {
+                "book_id": r["book_id"],
+                "work_id": r["bib_work_id"],
+                "title": r["title"],
+                "author": r["author"] or None,
+                "format": r["format"],
+                "page_count": int(r["page_count"] or 0),
+                "current_page": int(r["current_page"] or 0),
+                "progress_percent": pct,
+                "is_completed": is_done,
+                "last_read_at": r["last_read_at"],
+                "cover_url": f"/api/books/{r['book_id']}/cover?variant=card",
+            }
+
+        # 1. Progresso & histórico pessoal (somente livros ativos em fontes autorizadas)
+        prog_rows = conn.execute(
+            f"""
+            SELECT b.id AS book_id, b.bib_work_id, b.title, b.author, b.format, b.page_count,
+                   rp.current_page, rp.percentage,
+                   COALESCE(rp.is_completed_manual, 0) AS is_completed_manual,
+                   rp.updated_at AS last_read_at
+            FROM reading_progress rp
+            JOIN books b ON b.id = rp.book_id
+            WHERE rp.user_id = ? AND b.is_missing = 0 AND {src_sql}
+            ORDER BY rp.updated_at DESC, b.title ASC
+            LIMIT 80;
+            """,
+            [user_id] + src_params,
+        ).fetchall()
+
+        in_progress: List[Dict[str, Any]] = []
+        history: List[Dict[str, Any]] = []
+        completed_count = 0
+        total_pages_read = 0
+
+        for r in prog_rows:
+            item = _row_to_book_item(r)
+            total_pages_read += max(0, item["current_page"])
+            if item["is_completed"]:
+                completed_count += 1
+                history.append(item)
+            elif item["progress_percent"] > 0 or item["current_page"] > 0:
+                in_progress.append(item)
+                history.append(item)
+
+        # 2. Favoritos, Quero ler e Avaliações pessoais
+        review_rows = conn.execute(
+            f"""
+            SELECT b.id AS book_id, b.bib_work_id, b.title, b.author, b.format, b.page_count,
+                   COALESCE(rp.current_page, 0) AS current_page,
+                   COALESCE(rp.percentage, 0.0) AS percentage,
+                   COALESCE(rp.is_completed_manual, 0) AS is_completed_manual,
+                   rp.updated_at AS last_read_at,
+                   br.rating, br.review_text, br.is_favorite, br.want_to_read, br.updated_at AS review_updated_at
+            FROM book_reviews br
+            JOIN books b ON b.id = br.book_id
+            LEFT JOIN reading_progress rp ON rp.book_id = b.id AND rp.user_id = ?
+            WHERE br.user_id = ? AND b.is_missing = 0 AND {src_sql}
+            ORDER BY br.updated_at DESC, b.title ASC;
+            """,
+            [user_id, user_id] + src_params,
+        ).fetchall()
+
+        favorites: List[Dict[str, Any]] = []
+        want_to_read: List[Dict[str, Any]] = []
+        reviews: List[Dict[str, Any]] = []
+
+        for r in review_rows:
+            base = _row_to_book_item(r)
+            if r["is_favorite"]:
+                favorites.append(base)
+            if r["want_to_read"]:
+                want_to_read.append(base)
+            if r["rating"] is not None or (r["review_text"] and str(r["review_text"]).strip()):
+                reviews.append(
+                    {
+                        **base,
+                        "rating": r["rating"],
+                        "review_text": r["review_text"] or "",
+                        "updated_at": r["review_updated_at"],
+                    }
+                )
+
+        # 3. Caderno pessoal (destaques + notas, estritamente do usuário)
+        hl_rows = conn.execute(
+            f"""
+            SELECT h.id, h.book_id, b.title AS book_title, h.page, h.selected_text AS text,
+                   h.color, h.visibility, h.created_at
+            FROM highlights h
+            JOIN books b ON b.id = h.book_id
+            WHERE h.user_id = ? AND b.is_missing = 0 AND {src_sql}
+            ORDER BY h.created_at DESC
+            LIMIT 60;
+            """,
+            [user_id] + src_params,
+        ).fetchall()
+
+        note_rows = conn.execute(
+            f"""
+            SELECT n.id, n.book_id, b.title AS book_title, n.page, n.content AS text,
+                   n.color, n.visibility, n.updated_at AS created_at
+            FROM notes n
+            JOIN books b ON b.id = n.book_id
+            WHERE n.user_id = ? AND b.is_missing = 0 AND {src_sql}
+            ORDER BY n.updated_at DESC
+            LIMIT 60;
+            """,
+            [user_id] + src_params,
+        ).fetchall()
+
+        notebook_items = [
+            {"kind": "highlight", **dict(r)} for r in hl_rows
+        ] + [
+            {"kind": "note", **dict(r)} for r in note_rows
+        ]
+        notebook_items.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+
+        # 4. Contagens agregadas reais (estritamente user_id)
+        hl_total = int(
+            conn.execute(
+                f"SELECT COUNT(*) FROM highlights h JOIN books b ON b.id = h.book_id WHERE h.user_id = ? AND b.is_missing = 0 AND {src_sql};",
+                [user_id] + src_params,
+            ).fetchone()[0]
+            or 0
+        )
+        note_total = int(
+            conn.execute(
+                f"SELECT COUNT(*) FROM notes n JOIN books b ON b.id = n.book_id WHERE n.user_id = ? AND b.is_missing = 0 AND {src_sql};",
+                [user_id] + src_params,
+            ).fetchone()[0]
+            or 0
+        )
+        bm_total = int(
+            conn.execute(
+                f"SELECT COUNT(*) FROM bookmarks bm JOIN books b ON b.id = bm.book_id WHERE bm.user_id = ? AND b.is_missing = 0 AND {src_sql};",
+                [user_id] + src_params,
+            ).fetchone()[0]
+            or 0
+        )
+        col_total = int(
+            conn.execute("SELECT COUNT(*) FROM collections WHERE user_id = ?;", (user_id,)).fetchone()[0]
+            or 0
+        )
+        concepts_total = int(
+            conn.execute("SELECT COUNT(*) FROM concepts WHERE user_id = ? AND is_archived = 0;", (user_id,)).fetchone()[0]
+            or 0
+        )
+        reflections_total = int(
+            conn.execute("SELECT COUNT(*) FROM reflections WHERE user_id = ? AND is_archived = 0;", (user_id,)).fetchone()[0]
+            or 0
+        )
+        clubs_total = int(
+            conn.execute(
+                """
+                SELECT COUNT(*)
+                FROM reading_club_members m
+                JOIN reading_clubs c ON c.id = m.club_id
+                WHERE m.user_id = ? AND c.is_archived = 0;
+                """,
+                (user_id,),
+            ).fetchone()[0]
+            or 0
+        )
+
+        return {
+            "stats": {
+                "books_in_progress": len(in_progress),
+                "books_completed": completed_count,
+                "favorites_count": len(favorites),
+                "want_to_read_count": len(want_to_read),
+                "collections_count": col_total,
+                "reviews_count": len(reviews),
+                "highlights_count": hl_total,
+                "notes_count": note_total,
+                "bookmarks_count": bm_total,
+                "atlas_concepts_count": concepts_total,
+                "atlas_reflections_count": reflections_total,
+                "clubs_count": clubs_total,
+                "total_pages_read": total_pages_read,
+            },
+            "in_progress": in_progress[:24],
+            "history": history[:40],
+            "favorites": favorites,
+            "want_to_read": want_to_read,
+            "reviews": reviews,
+            "notebook": notebook_items[:80],
+        }

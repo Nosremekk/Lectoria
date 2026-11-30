@@ -179,9 +179,12 @@ export function mountShell({
     ]);
     addDivider();
     addGroup("Meu espaço", [
+      { href: "/me", label: "Visão geral", icon: "user" },
       { href: "/me/favorites", label: "Favoritos", icon: "heart" },
       { href: "/me/want-to-read", label: "Quero ler", icon: "bookmark" },
       { href: "/me/collections", label: "Coleções", icon: "folder" },
+      { href: "/me/notebook", label: "Caderno", icon: "fileText" },
+      { href: "/me/community", label: "Comunidade", icon: "book" },
       { href: "/me/atlas", label: "Atlas", icon: "atlas" },
       { href: "/me/clubs", label: "Clubes", icon: "users" },
     ]);

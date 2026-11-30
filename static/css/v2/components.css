@@ -1067,3 +1067,214 @@
   color: var(--v2-text-primary);
   cursor: pointer;
 }
+
+/* ==========================================================================
+   Fase 13.7 — Meu Espaço, Atlas, Clubes e Comunidade Consolidada
+   ========================================================================== */
+.v2-me-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v2-space-2);
+  margin-bottom: var(--v2-space-5);
+  padding-bottom: var(--v2-space-3);
+  border-bottom: 1px solid var(--v2-border-subtle);
+}
+
+.v2-me-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--v2-space-3);
+  margin-bottom: var(--v2-space-6);
+}
+
+.v2-stat-card {
+  padding: var(--v2-space-4);
+  border-radius: var(--v2-radius-md);
+  background: var(--v2-bg-surface);
+  border: 1px solid var(--v2-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v2-stat-card.is-clickable {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.v2-stat-card.is-clickable:hover {
+  border-color: var(--v2-border-strong);
+  background: var(--v2-bg-elevated);
+}
+
+.v2-stat-value {
+  font-family: var(--v2-font-serif, Georgia, serif);
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--v2-text-primary);
+  line-height: 1.15;
+}
+
+.v2-stat-label {
+  font-size: var(--v2-text-xs);
+  color: var(--v2-text-muted);
+}
+
+.v2-editorial-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: var(--v2-space-4);
+}
+
+.v2-editorial-card {
+  padding: var(--v2-space-4);
+  border-radius: var(--v2-radius-md);
+  background: var(--v2-bg-surface);
+  border: 1px solid var(--v2-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--v2-space-3);
+}
+
+.v2-editorial-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--v2-space-2);
+}
+
+.v2-editorial-card-title {
+  margin: 0;
+  font-family: var(--v2-font-serif, Georgia, serif);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--v2-text-primary);
+  line-height: 1.3;
+}
+
+.v2-editorial-card-meta {
+  font-size: var(--v2-text-xs);
+  color: var(--v2-text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.v2-form-card {
+  padding: var(--v2-space-4);
+  border-radius: var(--v2-radius-md);
+  background: var(--v2-bg-surface);
+  border: 1px solid var(--v2-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--v2-space-3);
+  margin-bottom: var(--v2-space-5);
+}
+
+.v2-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v2-space-3);
+  align-items: flex-end;
+}
+
+.v2-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 220px;
+}
+
+.v2-field label {
+  font-size: var(--v2-text-xs);
+  color: var(--v2-text-secondary);
+  font-weight: 600;
+}
+
+.v2-input,
+.v2-textarea,
+.v2-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--v2-radius-sm);
+  border: 1px solid var(--v2-border-strong);
+  background: var(--v2-bg-base);
+  color: var(--v2-text-primary);
+  font-size: var(--v2-text-sm);
+  font-family: inherit;
+}
+
+.v2-textarea {
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.v2-notebook-quote {
+  margin: 0;
+  padding: var(--v2-space-3);
+  border-left: 3px solid var(--v2-accent);
+  background: var(--v2-bg-elevated);
+  border-radius: 0 var(--v2-radius-sm) var(--v2-radius-sm) 0;
+  font-size: var(--v2-text-sm);
+  color: var(--v2-text-primary);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.v2-spoiler-box {
+  padding: var(--v2-space-3);
+  border-radius: var(--v2-radius-sm);
+  background: var(--v2-bg-elevated);
+  border: 1px dashed var(--v2-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v2-space-3);
+  font-size: var(--v2-text-sm);
+  color: var(--v2-text-secondary);
+}
+
+.v2-atlas-graph-wrap {
+  width: 100%;
+  min-height: 360px;
+  border-radius: var(--v2-radius-md);
+  background: var(--v2-bg-surface);
+  border: 1px solid var(--v2-border-subtle);
+  overflow: hidden;
+}
+
+.v2-atlas-graph-svg {
+  width: 100%;
+  height: 380px;
+  display: block;
+}
+
+.v2-chip-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.v2-badge-soft {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--v2-radius-pill);
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--v2-bg-elevated);
+  border: 1px solid var(--v2-border-subtle);
+  color: var(--v2-text-secondary);
+}
+
+.v2-badge-soft.is-accent {
+  border-color: var(--v2-accent);
+  color: var(--v2-accent);
+  background: var(--v2-accent-soft);
+}

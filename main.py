@@ -5945,6 +5945,18 @@ def api_v2_revert_review_association(
     return {"status": "success", **res}
 
 
+@app.get("/api/v2/me/overview")
+def api_v2_my_space_overview(request: Request, response: Response):
+    """Retorna visão pessoal consolidada para Meu Espaço (`/me/*` — Fase 13.7)."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Cookie"
+    return bibliographic_service.get_my_space_overview(
+        user_id=user["id"],
+        user_role=user.get("role", "reader"),
+    )
+
+
 if __name__ == "__main__":
     import uvicorn
 

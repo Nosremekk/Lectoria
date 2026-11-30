@@ -143,4 +143,16 @@
   .v2-work-meta-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .v2-me-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .v2-editorial-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v2-atlas-graph-svg {
+    height: 300px;
+  }
 }
