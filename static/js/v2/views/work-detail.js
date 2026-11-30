@@ -307,7 +307,7 @@ export async function renderWorkDetailView(main, ctx) {
       variant: isFavorite ? "primary" : "secondary",
       onClick: async () => {
         try {
-          await apiFetch(`/api/books/${encodeURIComponent(targetBookId)}/review`, {
+          await apiFetch(`/api/books/${encodeURIComponent(targetBookId)}/reviews/me`, {
             method: "PUT",
             body: { is_favorite: !isFavorite },
           });
@@ -325,7 +325,7 @@ export async function renderWorkDetailView(main, ctx) {
       variant: wantToRead ? "primary" : "secondary",
       onClick: async () => {
         try {
-          await apiFetch(`/api/books/${encodeURIComponent(targetBookId)}/review`, {
+          await apiFetch(`/api/books/${encodeURIComponent(targetBookId)}/reviews/me`, {
             method: "PUT",
             body: { want_to_read: !wantToRead },
           });

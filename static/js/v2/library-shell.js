@@ -101,7 +101,7 @@ async function handleBookAction(action, book, navigate, onMutated = null) {
       ? { is_favorite: !book.is_favorite }
       : { want_to_read: !book.want_to_read };
     try {
-      await apiFetch(`/api/books/${encodeURIComponent(book.id)}/review`, {
+      await apiFetch(`/api/books/${encodeURIComponent(book.id)}/reviews/me`, {
         method: "PUT",
         body: payload,
       });
