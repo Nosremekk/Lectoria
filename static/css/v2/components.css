@@ -102,6 +102,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: var(--v2-space-5) var(--v2-space-4);
+  align-items: start;
+}
+
+.v2-book-grid > .v2-book-card {
+  width: 100%;
+  max-width: 220px;
 }
 
 /* Card Panorâmico de Biblioteca (16:9) */
@@ -1072,12 +1078,24 @@
    Fase 13.7 — Meu Espaço, Atlas, Clubes e Comunidade Consolidada
    ========================================================================== */
 .v2-me-subnav {
+  display: none;
+  gap: var(--v2-space-2);
+  margin-bottom: var(--v2-space-4);
+  padding-bottom: var(--v2-space-2);
+  border-bottom: 1px solid var(--v2-border-subtle);
+}
+
+.v2-tab-strip {
   display: flex;
   flex-wrap: wrap;
   gap: var(--v2-space-2);
-  margin-bottom: var(--v2-space-5);
-  padding-bottom: var(--v2-space-3);
-  border-bottom: 1px solid var(--v2-border-subtle);
+  margin-bottom: var(--v2-space-4);
+}
+
+.v2-tab-strip > button,
+.v2-me-subnav > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .v2-me-stats-grid {

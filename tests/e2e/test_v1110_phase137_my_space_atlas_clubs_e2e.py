@@ -118,7 +118,43 @@ def test_phase137_my_space_atlas_clubs_community_e2e(p137_server):
             await fetch('/api/scan', {method: 'POST', headers: {'x-csrf-token': csrf}});
         }""")
 
-        # 2. Meu Espaço (/me)
+        # 2. Meu Espaço (/me) + regressão de card único em Favoritos/Quero ler e sidebar ativa única
+        page.evaluate("""async () => {
+            const csrf = (document.cookie.match(/lectoria_csrf=([^;]+)/) || [])[1] || '';
+            const books = (await (await fetch('/api/books?compact=1')).json()).books || [];
+            if (books.length > 0) {
+                await fetch(`/api/books/${encodeURIComponent(books[0].id)}/reviews/me`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json', 'x-csrf-token': csrf},
+                    body: JSON.stringify({is_favorite: true, want_to_read: true})
+                });
+            }
+        }""")
+
+        for route, expected_href in (
+            ("/me", "/me"),
+            ("/me/favorites", "/me/favorites"),
+            ("/me/want-to-read", "/me/want-to-read"),
+            ("/me/atlas", "/me/atlas"),
+            ("/me/clubs", "/me/clubs"),
+        ):
+            page.goto(f"{base_url}{route}", wait_until="networkidle")
+            page.wait_for_timeout(200)
+            nav_check = page.evaluate("""() => {
+                const active = Array.from(document.querySelectorAll('.v2-sidebar .v2-nav-link[aria-current="page"]'))
+                    .map(a => new URL(a.href, window.location.origin).pathname);
+                const subnav = document.querySelector('.v2-me-subnav');
+                const subnavDisplay = subnav ? getComputedStyle(subnav).display : 'none';
+                return { active, subnavDisplay };
+            }""")
+            assert nav_check["active"] == [expected_href], f"Sidebar ativa incorreta em {route}: {nav_check['active']}"
+            assert nav_check["subnavDisplay"] == "none", f"Subnav duplicada visível no desktop em {route}"
+
+            if route in ("/me/favorites", "/me/want-to-read"):
+                page.wait_for_selector(".v2-book-card", timeout=8000)
+                box = page.locator(".v2-book-card").first.bounding_box()
+                assert box is not None and 140 <= box["width"] <= 230, f"Card desproporcional em {route}: {box}"
+
         page.goto(f"{base_url}/me", wait_until="networkidle")
         page.wait_for_selector(".v2-me-stats-grid", timeout=10000)
         assert "Meu espaço" in page.inner_text("#v2-main")
@@ -197,13 +233,24 @@ def test_phase137_my_space_atlas_clubs_community_e2e(p137_server):
         page.click("button:has-text('Publicar citação')")
         page.wait_for_selector("text=Uma andorinha só não faz verão.", timeout=8000)
 
-        # 7. Configurações e Mobile 390x844 sem overflow horizontal
+        # 7. Configurações e Mobile 390x844 sem overflow horizontal + subnav compacta em linha única
         page.set_viewport_size({"width": 390, "height": 844})
-        for route in ("/me", "/me/atlas", "/me/clubs", "/settings"):
+        for route in ("/me", "/me/favorites", "/me/atlas", "/me/clubs", "/settings"):
             page.goto(f"{base_url}{route}", wait_until="networkidle")
             page.wait_for_timeout(300)
             overflow = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
             assert overflow is False, f"Overflow horizontal detectado em {route} (390px)"
+            if route == "/me/atlas":
+                heights = page.evaluate("""() => {
+                    const s = document.querySelector('.v2-me-subnav');
+                    const t = document.querySelector('.v2-tab-strip');
+                    return {
+                        subnavH: s ? s.getBoundingClientRect().height : 0,
+                        tabsH: t ? t.getBoundingClientRect().height : 0,
+                    };
+                }""")
+                assert 0 < heights["subnavH"] <= 60, f"Subnav mobile muito alta no Atlas: {heights}"
+                assert 0 < heights["tabsH"] <= 60, f"Abas mobile muito altas no Atlas: {heights}"
 
         assert console_errors == [], f"Console errors: {console_errors}"
         assert page_errors == [], f"Page errors: {page_errors}"

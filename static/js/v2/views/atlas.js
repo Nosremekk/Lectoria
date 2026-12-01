@@ -72,8 +72,9 @@ export async function renderAtlasView(main, ctx) {
     );
 
     const tabs = document.createElement("div");
-    tabs.className = "v2-form-row";
-    tabs.style.marginBottom = "1.25rem";
+    tabs.className = "v2-tab-strip";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Seções do Atlas");
     const tabDefs = [
       { id: "overview", label: "Visão geral" },
       { id: "concepts", label: "Conceitos" },

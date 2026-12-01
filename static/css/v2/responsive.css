@@ -155,4 +155,30 @@
   .v2-atlas-graph-svg {
     height: 300px;
   }
+
+  .v2-me-subnav {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    margin-bottom: var(--v2-space-3);
+    padding-bottom: 6px;
+  }
+
+  .v2-me-subnav::-webkit-scrollbar,
+  .v2-tab-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .v2-tab-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    margin-bottom: var(--v2-space-3);
+    padding-bottom: 4px;
+  }
 }

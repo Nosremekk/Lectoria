@@ -289,9 +289,22 @@ export function mountShell({
 
   function setActivePath(pathname) {
     const clean = pathname.replace(/\/+$/, "") || "/";
-    for (const link of [...navLinks, ...bottomLinks]) {
+    for (const link of navLinks) {
       const target = new URL(link.href, window.location.origin).pathname.replace(/\/+$/, "") || "/";
-      const active = target === clean || (target !== "/" && target !== "/admin" && clean.startsWith(`${target}/`));
+      const active =
+        target === clean ||
+        (target !== "/" && target !== "/admin" && target !== "/me" && clean.startsWith(`${target}/`));
+      if (active) {
+        link.setAttribute("aria-current", "page");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    }
+    for (const link of bottomLinks) {
+      const target = new URL(link.href, window.location.origin).pathname.replace(/\/+$/, "") || "/";
+      const active =
+        target === clean ||
+        (target !== "/" && target !== "/admin" && clean.startsWith(`${target}/`));
       if (active) {
         link.setAttribute("aria-current", "page");
       } else {

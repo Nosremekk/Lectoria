@@ -108,3 +108,11 @@ Registrados após aprovação visual da Fase 13.6 (não bloqueantes):
 
 ### H. Manutenção Futura da Infraestrutura Privada (Caddy sobre Tailscale — Aprovada)
 - Acompanhamento da renovação efetiva do certificado Let's Encrypt (`Feb 5 2027`), supervisão contínua via systemd (`lectoria-proxy.service`), validação pós-reboot autorizado, atualizações de segurança do digest fixado do Caddy e limitação vigente da ACL IPv6 (detalhes em [21-caddy-tailscale-production-migration.md](21-caddy-tailscale-production-migration.md)).
+
+### I. Melhorias Visuais e de Experiência de Meu Espaço, Atlas e Clubes (Fase 13.11)
+Registradas na aprovação da Fase 13.7 (preservando identidade editorial, paleta e arquitetura frontend):
+- Compactar estatísticas de Meu espaço, melhorar alinhamento dos cartões de estatísticas e priorizar leituras em andamento com pequenas capas.
+- Oferecer agrupamento das anotações do Caderno por obra e visualização compacta/expansível de notas extensas sem truncar conteúdo.
+- Transformar a Comunidade em mural cronológico mais natural (melhor identificação de usuários, atividades e obras) e carregar o catálogo de recomendações sob demanda.
+- Desenvolver identidade visual mais característica para o Atlas, avaliar prévia do mapa de conhecimento na visão geral (apenas conexões reais) e adicionar rótulos textuais aos indicadores de estado por cor.
+- Melhorar apresentação de Clubes, leituras coletivas e estados vazios, avaliar visibilidade privada como padrão na criação de clubes e corrigir pluralizações artificiais (ex.: `"2 membro(s)"` → `"2 membros"`).

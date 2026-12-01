@@ -75,7 +75,7 @@ function renderBookGrid(items, ctx, emptyCfg) {
     return createEmptyState(emptyCfg);
   }
   const grid = document.createElement("div");
-  grid.className = "v2-grid";
+  grid.className = "v2-book-grid";
   for (const item of items) {
     const card = createBookCard({
       book: toCardBook(item),

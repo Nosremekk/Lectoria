@@ -93,4 +93,11 @@ Antes da implementação da Fase 13.7 (branch `product/v1.11.0-phase-13.7-my-spa
 - Em `/me/community`, o carregamento de `/api/books?compact=1` para popular o seletor de recomendações eleva o peso inicial para `555 KB` (pode ser carregado sob demanda apenas ao abrir a aba *Recomendações* na etapa de polimento).
 - A rota de compatibilidade `/classic` continua preservada até a validação final da `v1.11.0`.
 
-`PHASE_13_7_READY_FOR_OWNER_REVIEW`
+## 5. Correções de Regressão Pós-Revisão Visual (Encerramento da Fase 13.7)
+
+Após revisão dos 10 screenshots reais pelo proprietário, foram corrigidas e cobertas por testes E2E específicos:
+- **Dimensionamento consistente de cartões com 1–2 obras**: corrigida a classe `.v2-book-grid` em `my-space.js` (antes `.v2-grid`) e adicionado `max-width: 220px` em `.v2-book-grid > .v2-book-card`, garantindo dimensões uniformes em Favoritos, Quero ler e demais grades com 0, 1, 2 ou muitas obras (validado via `bounding_box()` em `140px–230px`).
+- **Seleção única e `aria-current="page"` na sidebar**: `setActivePath()` em `shell.js` passou a tratar `/me` com correspondência exata na sidebar (mantendo o agrupamento apenas na barra inferior mobile), eliminando a marcação simultânea de *Visão geral* com *Atlas* ou *Clubes*.
+- **Eliminação de duplicação no desktop e compactação mobile**: `.v2-me-subnav` oculta no desktop (`> 768px`, priorizando a sidebar) e compactada em faixa horizontal rolável de linha única no mobile (`<= 768px`), acompanhada por `.v2-tab-strip` também em linha única rolável no Atlas (`height <= 60px` validado no E2E).
+
+`PHASE_13_7_APPROVED`
