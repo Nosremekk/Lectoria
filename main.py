@@ -6315,7 +6315,8 @@ async def api_v2_imports_upload(
                         break
                     yield buf
 
-        job = import_service.stream_upload_and_enqueue(
+        job = await run_in_threadpool(
+            import_service.stream_upload_and_enqueue,
             chunk_iter=_file_chunks(),
             original_filename=raw_name,
             source_id=source_id,
@@ -6325,7 +6326,12 @@ async def api_v2_imports_upload(
             library_id=library_id,
             process_sync=sync,
         )
-        log_admin_action(user["id"], "web_import_upload", json.dumps({"job_id": job["id"], "filename": job["original_filename"], "status": job["status"]}))
+        await run_in_threadpool(
+            log_admin_action,
+            user["id"],
+            "web_import_upload",
+            json.dumps({"job_id": job["id"], "filename": job["original_filename"], "status": job["status"]}),
+        )
         return {"status": "success", "job": job}
     except import_service.ImportErrorBase as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))

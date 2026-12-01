@@ -2333,18 +2333,19 @@ def _apply_migration_v15(cursor: sqlite3.Cursor) -> None:
     """
     # 1. Colunas de política de escrita em library_sources (todas existentes permanecem somente-leitura)
     src_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(library_sources);").fetchall()}
-    if "source_mode" not in src_cols:
-        cursor.execute(
-            "ALTER TABLE library_sources ADD COLUMN source_mode TEXT NOT NULL DEFAULT 'readonly_external';"
-        )
-    if "allow_upload" not in src_cols:
-        cursor.execute(
-            "ALTER TABLE library_sources ADD COLUMN allow_upload INTEGER NOT NULL DEFAULT 0;"
-        )
+    if src_cols:
+        if "source_mode" not in src_cols:
+            cursor.execute(
+                "ALTER TABLE library_sources ADD COLUMN source_mode TEXT NOT NULL DEFAULT 'readonly_external';"
+            )
+        if "allow_upload" not in src_cols:
+            cursor.execute(
+                "ALTER TABLE library_sources ADD COLUMN allow_upload INTEGER NOT NULL DEFAULT 0;"
+            )
 
     # 2. Permissão granular de upload em user_source_permissions
     usp_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(user_source_permissions);").fetchall()}
-    if "can_upload" not in usp_cols:
+    if usp_cols and "can_upload" not in usp_cols:
         cursor.execute(
             "ALTER TABLE user_source_permissions ADD COLUMN can_upload INTEGER NOT NULL DEFAULT 0;"
         )
