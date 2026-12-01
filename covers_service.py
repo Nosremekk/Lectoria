@@ -852,3 +852,370 @@ def extract_uploaded_image_from_request(body: bytes, content_type: str) -> bytes
         raise CoverValidationError("Nenhum arquivo encontrado no envio multipart/form-data.")
 
     return body
+
+
+# ==============================================================================
+# FASE 13.8.4 — CENTRAL DE GERENCIAMENTO DE CAPAS, EPUB, PÁGINA PDF E HISTÓRICO
+# ==============================================================================
+
+def _cover_backups_dir() -> Path:
+    d = Path(config.COVERS_DIR) / "backups"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def snapshot_previous_cover(book_id: str, admin_user_id: Optional[int] = None) -> Optional[str]:
+    """Salva snapshot da capa atual antes de substituição para permitir restauração segura."""
+    import shutil
+    import uuid
+
+    with get_db() as conn:
+        row = conn.execute("SELECT cover_type FROM books WHERE id = ?;", (book_id,)).fetchone()
+        if not row:
+            return None
+        prev_type = (row["cover_type"] or "none").strip() or "none"
+
+        backup_name = None
+        covers_dir = Path(config.COVERS_DIR)
+        for prefix in ("custom_", "extracted_", "rendered_"):
+            matches = sorted(covers_dir.glob(f"{prefix}{book_id}.*"))
+            if matches:
+                src = matches[0]
+                hist_id = str(uuid.uuid4())
+                backup_name = f"{hist_id}{src.suffix.lower()}"
+                shutil.copy2(src, _cover_backups_dir() / backup_name)
+                conn.execute(
+                    """
+                    INSERT INTO cover_history (id, book_id, previous_cover_type, backup_filename, admin_user_id)
+                    VALUES (?, ?, ?, ?, ?);
+                    """,
+                    (hist_id, book_id, prev_type, backup_name, admin_user_id),
+                )
+                return hist_id
+
+        hist_id = str(uuid.uuid4())
+        conn.execute(
+            """
+            INSERT INTO cover_history (id, book_id, previous_cover_type, backup_filename, admin_user_id)
+            VALUES (?, ?, ?, NULL, ?);
+            """,
+            (hist_id, book_id, prev_type, admin_user_id),
+        )
+        return hist_id
+
+
+def save_custom_cover_with_history(
+    book_id: str,
+    raw_image_bytes: bytes,
+    admin_user_id: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Salva capa personalizada preservando snapshot da capa anterior."""
+    snapshot_previous_cover(book_id, admin_user_id=admin_user_id)
+    res = save_custom_cover(book_id, raw_image_bytes)
+    _regenerate_variants_for_book(book_id)
+    return res
+
+
+def restore_previous_cover(book_id: str, admin_user_id: Optional[int] = None) -> Dict[str, Any]:
+    """Restaura a capa imediatamente anterior registrada em cover_history sem alterar o livro original."""
+    import shutil
+
+    with get_db() as conn:
+        row = conn.execute(
+            """
+            SELECT id, previous_cover_type, backup_filename
+            FROM cover_history
+            WHERE book_id = ?
+            ORDER BY created_at DESC, rowid DESC
+            LIMIT 1;
+            """,
+            (book_id,),
+        ).fetchone()
+        if not row:
+            raise CoverValidationError("Não há capa anterior registrada para restaurar.")
+
+        prev_type = row["previous_cover_type"] or "none"
+        backup_name = row["backup_filename"]
+
+        _remove_cached_files_for_book(book_id)
+        if backup_name:
+            src = _cover_backups_dir() / backup_name
+            if src.exists():
+                prefix = "custom_" if prev_type == "custom" else ("extracted_" if prev_type == "extracted" else "rendered_")
+                dst = Path(config.COVERS_DIR) / f"{prefix}{book_id}{src.suffix.lower()}"
+                shutil.copy2(src, dst)
+        conn.execute("UPDATE books SET cover_type = ? WHERE id = ?;", (prev_type, book_id))
+        conn.execute("DELETE FROM cover_history WHERE id = ?;", (row["id"],))
+
+    _regenerate_variants_for_book(book_id)
+    return {"status": "restored", "book_id": book_id, "cover_type": prev_type}
+
+
+def extract_epub_cover_bytes(epub_path: Path) -> Optional[bytes]:
+    """Extrai a imagem de capa incorporada a um arquivo EPUB com proteção contra ZIP bomb."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+
+    if not epub_path.exists():
+        return None
+
+    with zipfile.ZipFile(epub_path, "r") as zf:
+        infos = zf.infolist()
+        if len(infos) > 2000:
+            raise CoverValidationError("EPUB excede limite seguro de entradas internas.")
+
+        # 1. Localiza o OPF via META-INF/container.xml
+        opf_path = None
+        if "META-INF/container.xml" in zf.namelist():
+            cdata = zf.read("META-INF/container.xml")[:256 * 1024]
+            try:
+                root = ET.fromstring(cdata)
+                for el in root.iter():
+                    if el.tag.endswith("rootfile") and el.attrib.get("full-path"):
+                        opf_path = el.attrib["full-path"]
+                        break
+            except ET.ParseError:
+                pass
+
+        candidates: list[str] = []
+        if opf_path and opf_path in zf.namelist():
+            opf_dir = str(Path(opf_path).parent)
+            if opf_dir == ".":
+                opf_dir = ""
+            opf_data = zf.read(opf_path)[:1024 * 1024]
+            try:
+                oroot = ET.fromstring(opf_data)
+                cover_id = None
+                for el in oroot.iter():
+                    if el.tag.endswith("meta") and el.attrib.get("name") == "cover":
+                        cover_id = el.attrib.get("content")
+                        break
+                for el in oroot.iter():
+                    if el.tag.endswith("item"):
+                        props = (el.attrib.get("properties") or "").split()
+                        iid = el.attrib.get("id") or ""
+                        href = el.attrib.get("href") or ""
+                        mtype = (el.attrib.get("media-type") or "").lower()
+                        if mtype.startswith("image/") and (
+                            "cover-image" in props or (cover_id and iid == cover_id) or "cover" in iid.lower()
+                        ):
+                            full = f"{opf_dir}/{href}".lstrip("/") if opf_dir else href
+                            candidates.append(full)
+            except ET.ParseError:
+                pass
+
+        # 2. Fallback por nome de arquivo de imagem contendo "cover" ou "capa"
+        for info in infos:
+            lname = info.filename.lower()
+            if lname.endswith((".jpg", ".jpeg", ".png", ".webp")) and ("cover" in lname or "capa" in lname):
+                if info.filename not in candidates:
+                    candidates.append(info.filename)
+
+        for cand in candidates:
+            try:
+                info = zf.getinfo(cand)
+            except KeyError:
+                continue
+            if info.file_size <= 0 or info.file_size > MAX_COVER_SIZE_BYTES:
+                continue
+            data = zf.read(info)
+            validate_cover_image(data)
+            return data
+    return None
+
+
+def apply_epub_embedded_cover(book_id: str, admin_user_id: Optional[int] = None) -> Dict[str, Any]:
+    """Extrai e aplica a capa incorporada do EPUB preservando o original e o histórico."""
+    import library
+
+    with get_db() as conn:
+        row = conn.execute("SELECT id, format FROM books WHERE id = ? AND is_missing = 0;", (book_id,)).fetchone()
+        if not row:
+            raise CoverValidationError("Livro não encontrado.")
+        if (row["format"] or "").lower() != "epub":
+            raise CoverValidationError("Extração de capa EPUB disponível apenas para livros EPUB.")
+
+    epub_path = library.get_book_file_path(book_id)
+    if not epub_path or not epub_path.exists():
+        raise CoverValidationError("Arquivo EPUB indisponível no disco.")
+
+    raw = extract_epub_cover_bytes(epub_path)
+    if not raw:
+        raise CoverValidationError("Nenhuma imagem de capa incorporada válida foi encontrada neste EPUB.")
+
+    snapshot_previous_cover(book_id, admin_user_id=admin_user_id)
+    res = save_custom_cover(book_id, raw)
+    _regenerate_variants_for_book(book_id)
+    return {**res, "origin": "epub_embedded"}
+
+
+def extract_pdf_page_cover(book_id: str, page_number: int, admin_user_id: Optional[int] = None) -> Dict[str, Any]:
+    """Extrai imagem de uma página específica do PDF (1..N) como capa, sem modificar o PDF original."""
+    import shutil
+    import subprocess
+    import tempfile
+    import library
+    from pypdf import PdfReader
+
+    if page_number < 1:
+        raise CoverValidationError("Número de página inválido.")
+
+    with get_db() as conn:
+        row = conn.execute("SELECT id, format FROM books WHERE id = ? AND is_missing = 0;", (book_id,)).fetchone()
+        if not row:
+            raise CoverValidationError("Livro não encontrado.")
+        if (row["format"] or "").lower() != "pdf":
+            raise CoverValidationError("Seleção de página como capa disponível apenas para PDFs.")
+
+    pdf_path = library.get_book_file_path(book_id)
+    if not pdf_path or not pdf_path.exists():
+        raise CoverValidationError("Arquivo PDF indisponível no disco.")
+
+    raw_bytes: Optional[bytes] = None
+    # 1. Tenta pdftoppm se disponível no ambiente (renderização fiel de página inteira)
+    if shutil.which("pdftoppm"):
+        with tempfile.TemporaryDirectory(prefix="lectoria_pdfcov_") as td:
+            out_prefix = str(Path(td) / "page")
+            proc = subprocess.run(
+                [
+                    "pdftoppm",
+                    "-png",
+                    "-f",
+                    str(page_number),
+                    "-l",
+                    str(page_number),
+                    "-scale-to-x",
+                    "720",
+                    "-scale-to-y",
+                    "-1",
+                    "-singlefile",
+                    str(pdf_path),
+                    out_prefix,
+                ],
+                capture_output=True,
+                timeout=20,
+            )
+            png_path = Path(f"{out_prefix}.png")
+            if proc.returncode == 0 and png_path.exists():
+                raw_bytes = png_path.read_bytes()
+
+    # 2. Fallback leve em Python puro (pypdf): extrai maior imagem válida da página escolhida
+    if not raw_bytes:
+        reader = PdfReader(str(pdf_path))
+        if page_number > len(reader.pages):
+            raise CoverValidationError(f"Página {page_number} fora do intervalo (total: {len(reader.pages)}).")
+        page = reader.pages[page_number - 1]
+        best = None
+        for img in getattr(page, "images", []):
+            try:
+                data = img.data
+                validate_cover_image(data)
+                if best is None or len(data) > len(best):
+                    best = data
+            except Exception:
+                continue
+        raw_bytes = best
+
+    if not raw_bytes:
+        raise CoverValidationError(
+            f"Não foi possível extrair imagem de capa da página {page_number}. Faça upload manual de uma imagem."
+        )
+
+    snapshot_previous_cover(book_id, admin_user_id=admin_user_id)
+    res = save_custom_cover(book_id, raw_bytes)
+    _regenerate_variants_for_book(book_id)
+    return {**res, "origin": f"pdf_page_{page_number}"}
+
+
+def _regenerate_variants_for_book(book_id: str) -> None:
+    """Remove derivados card/detail antigos e gera novamente a partir da capa atual."""
+    covers_dir = Path(config.COVERS_DIR)
+    for variant_prefix in ("card_", "detail_"):
+        for p in covers_dir.glob(f"{variant_prefix}{book_id}.*"):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    try:
+        get_or_create_book_cover(book_id, variant="card")
+        get_or_create_book_cover(book_id, variant="detail")
+    except Exception:
+        pass
+
+
+def regenerate_cover_derivatives(book_id: Optional[str] = None) -> Dict[str, Any]:
+    """Regenera derivados WebP (card/detail) sem modificar PDFs/EPUBs originais nem capas personalizadas."""
+    if book_id:
+        _regenerate_variants_for_book(book_id)
+        return {"regenerated_count": 1, "book_id": book_id}
+
+    covers_dir = Path(config.COVERS_DIR)
+    removed = 0
+    for variant_prefix in ("card_", "detail_"):
+        for p in covers_dir.glob(f"{variant_prefix}*"):
+            if p.is_file():
+                try:
+                    p.unlink()
+                    removed += 1
+                except OSError:
+                    pass
+    return {"regenerated_count": removed, "mode": "lazy_on_demand_after_purge"}
+
+
+def list_covers_admin(
+    filter_type: str = "all",
+    q: str = "",
+    limit: int = 48,
+    offset: int = 0,
+) -> Dict[str, Any]:
+    """Lista livros e estado de capas para a central administrativa de capas (Subfase 13.8.4)."""
+    limit = max(1, min(int(limit or 48), 200))
+    offset = max(0, int(offset or 0))
+    where = ["b.is_missing = 0"]
+    params: list[Any] = []
+
+    ft = (filter_type or "all").strip().lower()
+    if ft == "missing":
+        where.append("COALESCE(b.cover_type, 'none') IN ('', 'none', 'fallback')")
+    elif ft in ("custom", "extracted", "external", "fallback"):
+        where.append("COALESCE(b.cover_type, 'none') = ?")
+        params.append(ft)
+
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        where.append("(b.title LIKE ? OR COALESCE(b.author, '') LIKE ?)")
+        params.extend([like, like])
+
+    where_sql = " AND ".join(where)
+    with get_db() as conn:
+        total = int(conn.execute(f"SELECT COUNT(*) FROM books b WHERE {where_sql};", params).fetchone()[0] or 0)
+        rows = conn.execute(
+            f"""
+            SELECT b.id, b.title, b.author, b.format, b.page_count,
+                   COALESCE(b.cover_type, 'none') AS cover_type,
+                   (SELECT COUNT(*) FROM cover_history ch WHERE ch.book_id = b.id) AS history_count
+            FROM books b
+            WHERE {where_sql}
+            ORDER BY b.title COLLATE NOCASE ASC
+            LIMIT ? OFFSET ?;
+            """,
+            params + [limit, offset],
+        ).fetchall()
+
+        counts_rows = conn.execute(
+            """
+            SELECT COALESCE(cover_type, 'none') AS ct, COUNT(*) AS c
+            FROM books WHERE is_missing = 0 GROUP BY ct;
+            """
+        ).fetchall()
+        counts = {r["ct"]: int(r["c"]) for r in counts_rows}
+
+    items = [
+        {
+            **dict(r),
+            "has_previous_backup": int(r["history_count"] or 0) > 0,
+            "cover_url": f"/api/books/{r['id']}/cover?variant=card",
+        }
+        for r in rows
+    ]
+    return {"items": items, "total": total, "counts": counts, "limit": limit, "offset": offset}

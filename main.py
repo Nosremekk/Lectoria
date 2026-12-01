@@ -77,6 +77,8 @@ from http_cache_service import (
     etag_matches_if_none_match,
 )
 import document_optimization_service
+import admin_bibliographic_service
+import import_service
 from library import (
     BookNotFoundError,
     SecurityError,
@@ -234,6 +236,7 @@ async def lifespan(app: FastAPI):
     # Recupera tarefas em segundo plano que foram interrompidas por reinício anterior
     automation_service.recover_interrupted_jobs_on_startup()
     document_optimization_service.recover_on_startup()
+    import_service.recover_interrupted_import_jobs()
     # Executa uma varredura inicial rápida para registrar arquivos existentes
     scan_library()
     # Inicia loop leve do agendador e worker cooperativo de otimização de documentos
@@ -3574,6 +3577,7 @@ def admin_dashboard_endpoint(request: Request):
         free_disk = 0
         total_disk = 0
 
+    real_stg = admin_bibliographic_service.compute_real_storage_metrics()
     prov_list = get_providers_diagnostics()
     return {
         "version": config.APP_VERSION,
@@ -3604,7 +3608,9 @@ def admin_dashboard_endpoint(request: Request):
         "storage": {
             "db_size_bytes": db_size,
             "db_bytes": db_size,
-            "covers_size_bytes": covers_size,
+            "books_bytes": real_stg["books_bytes"],
+            "covers_size_bytes": real_stg["covers_size_bytes"],
+            "imports_size_bytes": real_stg["imports_size_bytes"],
             "backups_size_bytes": backups_size,
             "free_disk_bytes": free_disk,
             "disk_free_bytes": free_disk,
@@ -5955,6 +5961,408 @@ def api_v2_my_space_overview(request: Request, response: Response):
         user_id=user["id"],
         user_role=user.get("role", "reader"),
     )
+
+
+# ==============================================================================
+# FASE 13.8 — ADMINISTRAÇÃO, DIAGNÓSTICO BIBLIOGRÁFICO, CAPAS E UPLOAD WEB
+# ==============================================================================
+
+class AdminBibBookUpdatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Optional[str] = Field(default=None, max_length=400)
+    subtitle: Optional[str] = Field(default=None, max_length=400)
+    author: Optional[str] = Field(default=None, max_length=400)
+    publisher: Optional[str] = Field(default=None, max_length=250)
+    publish_year: Optional[int] = Field(default=None, ge=1000, le=2100)
+    language: Optional[str] = Field(default=None, max_length=32)
+    isbn10: Optional[str] = Field(default=None, max_length=32)
+    isbn13: Optional[str] = Field(default=None, max_length=32)
+    edition: Optional[str] = Field(default=None, max_length=120)
+    volume: Optional[str] = Field(default=None, max_length=80)
+    description: Optional[str] = Field(default=None, max_length=20000)
+    document_kind: Optional[str] = Field(default=None, max_length=40)
+    category_id: Optional[int] = Field(default=None)
+    subcategory: Optional[str] = Field(default=None, max_length=120)
+    series_name: Optional[str] = Field(default=None, max_length=200)
+
+
+class AdminBibBatchPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    book_ids: List[str] = Field(min_length=1, max_length=200)
+    changes: AdminBibBookUpdatePayload
+    dry_run: bool = True
+
+
+class AdminPdfPageCoverPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    page_number: int = Field(ge=1, le=50000)
+
+
+class AdminManagedSourcePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    subdir: str = Field(default="", max_length=120)
+
+
+class AdminSourcePolicyPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_mode: Literal["readonly_external", "managed_writable"]
+    allow_upload: bool = False
+
+
+class AdminUserSourcePermPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    can_access: bool = True
+    can_upload: bool = False
+
+
+@app.get("/api/v2/admin/bibliographic/diagnostics")
+def api_v2_admin_bib_diagnostics(request: Request, response: Response):
+    require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return admin_bibliographic_service.get_bibliographic_diagnostics()
+
+
+@app.get("/api/v2/admin/bibliographic/catalog")
+def api_v2_admin_bib_catalog(
+    request: Request,
+    response: Response,
+    q: str = Query(default="", max_length=160),
+    issue: str = Query(default="", max_length=64),
+    source_id: Optional[int] = Query(default=None),
+    format: str = Query(default="", max_length=16),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return admin_bibliographic_service.list_admin_catalog(
+        q=q, issue=issue, source_id=source_id, fmt=format, limit=limit, offset=offset
+    )
+
+
+@app.put("/api/v2/admin/bibliographic/books/{book_id}")
+def api_v2_admin_bib_update_book(
+    book_id: str,
+    payload: AdminBibBookUpdatePayload,
+    request: Request,
+    response: Response,
+):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    changes = payload.model_dump(exclude_unset=True)
+    res = admin_bibliographic_service.update_book_bibliographic(book_id, changes, admin_user_id=admin["id"])
+    if not res:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Livro não encontrado.")
+    log_admin_action(admin["id"], "admin_bib_update_book", json.dumps({"book_id": book_id, "fields": list(changes.keys())}))
+    return {"status": "success", **res}
+
+
+@app.post("/api/v2/admin/bibliographic/batch")
+def api_v2_admin_bib_batch(
+    payload: AdminBibBatchPayload,
+    request: Request,
+    response: Response,
+):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    changes = payload.changes.model_dump(exclude_unset=True)
+    res = admin_bibliographic_service.batch_update_bibliographic(
+        book_ids=payload.book_ids,
+        changes=changes,
+        admin_user_id=admin["id"],
+        dry_run=payload.dry_run,
+    )
+    if not payload.dry_run:
+        log_admin_action(admin["id"], "admin_bib_batch_update", json.dumps({"count": res["affected_count"], "fields": list(changes.keys())}))
+    return {"status": "success", **res}
+
+
+@app.get("/api/v2/admin/bibliographic/history")
+def api_v2_admin_bib_history(
+    request: Request,
+    response: Response,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return admin_bibliographic_service.list_bibliographic_history(limit=limit, offset=offset)
+
+
+@app.post("/api/v2/admin/bibliographic/history/{history_id}/revert")
+def api_v2_admin_bib_history_revert(
+    history_id: str,
+    request: Request,
+    response: Response,
+):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    res = admin_bibliographic_service.revert_bibliographic_change(history_id, admin_user_id=admin["id"])
+    if not res:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alteração não encontrada ou já revertida.")
+    log_admin_action(admin["id"], "admin_bib_history_revert", json.dumps({"history_id": history_id}))
+    return {"status": "success", **res}
+
+
+@app.get("/api/v2/admin/covers")
+def api_v2_admin_covers_list(
+    request: Request,
+    response: Response,
+    filter_type: str = Query(default="all", max_length=32),
+    q: str = Query(default="", max_length=160),
+    limit: int = Query(default=48, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+):
+    require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return covers_service.list_covers_admin(filter_type=filter_type, q=q, limit=limit, offset=offset)
+
+
+@app.post("/api/v2/admin/covers/{book_id}/extract-epub")
+def api_v2_admin_cover_extract_epub(book_id: str, request: Request, response: Response):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        res = covers_service.apply_epub_embedded_cover(book_id, admin_user_id=admin["id"])
+        log_admin_action(admin["id"], "admin_cover_extract_epub", json.dumps({"book_id": book_id}))
+        return {"status": "success", **res}
+    except covers_service.CoverValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@app.post("/api/v2/admin/covers/{book_id}/extract-pdf-page")
+def api_v2_admin_cover_extract_pdf_page(
+    book_id: str,
+    payload: AdminPdfPageCoverPayload,
+    request: Request,
+    response: Response,
+):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        res = covers_service.extract_pdf_page_cover(book_id, payload.page_number, admin_user_id=admin["id"])
+        log_admin_action(admin["id"], "admin_cover_extract_pdf_page", json.dumps({"book_id": book_id, "page": payload.page_number}))
+        return {"status": "success", **res}
+    except covers_service.CoverValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@app.post("/api/v2/admin/covers/{book_id}/upload")
+async def api_v2_admin_cover_upload(book_id: str, request: Request, response: Response):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    body = await request.body()
+    content_type = request.headers.get("content-type", "")
+    try:
+        raw = covers_service.extract_uploaded_image_from_request(body, content_type)
+        res = covers_service.save_custom_cover_with_history(book_id, raw, admin_user_id=admin["id"])
+        log_admin_action(admin["id"], "admin_cover_upload", json.dumps({"book_id": book_id}))
+        return {"status": "success", **res}
+    except covers_service.CoverTooLargeError as exc:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc))
+    except covers_service.CoverValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@app.post("/api/v2/admin/covers/{book_id}/restore")
+def api_v2_admin_cover_restore(book_id: str, request: Request, response: Response):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        res = covers_service.restore_previous_cover(book_id, admin_user_id=admin["id"])
+        log_admin_action(admin["id"], "admin_cover_restore", json.dumps({"book_id": book_id}))
+        return res
+    except covers_service.CoverValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@app.post("/api/v2/admin/covers/regenerate")
+def api_v2_admin_covers_regenerate(
+    request: Request,
+    response: Response,
+    book_id: Optional[str] = Query(default=None),
+):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    res = covers_service.regenerate_cover_derivatives(book_id=book_id)
+    log_admin_action(admin["id"], "admin_covers_regenerate", json.dumps(res))
+    return {"status": "success", **res}
+
+
+@app.get("/api/v2/imports/destinations")
+def api_v2_import_destinations(request: Request, response: Response):
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return {
+        "destinations": import_service.list_upload_destinations(user["id"], user.get("role", "reader")),
+        "max_upload_bytes": config.MAX_UPLOAD_FILE_BYTES,
+    }
+
+
+@app.post("/api/v2/admin/sources/managed", status_code=status.HTTP_201_CREATED)
+def api_v2_admin_create_managed_source(
+    payload: AdminManagedSourcePayload,
+    request: Request,
+    response: Response,
+):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        res = import_service.create_managed_source(name=payload.name, subdir=payload.subdir)
+        log_admin_action(admin["id"], "create_managed_source", json.dumps({"id": res["id"], "name": res["name"]}))
+        return {"status": "success", "source": res}
+    except import_service.ImportErrorBase as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+
+
+@app.patch("/api/v2/admin/sources/{source_id}/policy")
+def api_v2_admin_source_policy(
+    source_id: int,
+    payload: AdminSourcePolicyPayload,
+    request: Request,
+    response: Response,
+):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        res = import_service.set_source_upload_policy(source_id, payload.source_mode, payload.allow_upload)
+        log_admin_action(admin["id"], "update_source_policy", json.dumps(res))
+        return {"status": "success", "source": res}
+    except import_service.ImportErrorBase as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+
+
+@app.put("/api/v2/admin/users/{user_id}/sources/{source_id}/permissions")
+def api_v2_admin_user_source_permissions(
+    user_id: int,
+    source_id: int,
+    payload: AdminUserSourcePermPayload,
+    request: Request,
+    response: Response,
+):
+    admin = require_admin(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    res = import_service.set_user_source_upload_permission(
+        user_id=user_id,
+        source_id=source_id,
+        can_access=payload.can_access,
+        can_upload=payload.can_upload,
+    )
+    log_admin_action(admin["id"], "update_user_source_upload_perm", json.dumps(res))
+    return {"status": "success", **res}
+
+
+@app.post("/api/v2/imports/upload", status_code=status.HTTP_201_CREATED)
+async def api_v2_imports_upload(
+    request: Request,
+    response: Response,
+    source_id: int = Query(...),
+    filename: str = Query(default="", max_length=255),
+    subdir: str = Query(default="", max_length=160),
+    library_id: Optional[str] = Query(default=None, max_length=128),
+    sync: bool = Query(default=False),
+):
+    """Recebe PDF ou EPUB em streaming (sem carregar o arquivo inteiro na RAM)."""
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+
+    raw_name = (filename or request.headers.get("x-upload-filename") or "").strip()
+    if not raw_name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nome do arquivo ausente.")
+
+    # Coleta stream incremental gravando direto em disco via import_service (chunks de 64 KiB)
+    # Para manter compatibilidade assíncrona com FastAPI sem carregar na RAM, gravamos no arquivo temporário
+    # incrementalmente e delegamos validação + publicação atômica ao import_service.
+    allowed, src = import_service.can_user_upload_to_source(user["id"], user.get("role", "reader"), source_id)
+    if not src:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fonte de destino não encontrada ou inativa.")
+    if not allowed:
+        detail = (
+            "Esta fonte é somente para leitura e não aceita uploads web."
+            if (src["source_mode"] != "managed_writable" or not src["allow_upload"])
+            else "Você não tem permissão para importar arquivos neste destino."
+        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+    tmp_in = import_service._tmp_dir() / f"in_{uuid.uuid4().hex}.part"
+    total_read = 0
+    try:
+        with open(tmp_in, "wb") as fh:
+            async for chunk in request.stream():
+                if not chunk:
+                    continue
+                total_read += len(chunk)
+                if total_read > config.MAX_UPLOAD_FILE_BYTES:
+                    raise import_service.ImportTooLargeError(
+                        f"Arquivo excede o limite máximo de {config.MAX_UPLOAD_FILE_BYTES // (1024 * 1024)} MiB."
+                    )
+                fh.write(chunk)
+
+        def _file_chunks():
+            with open(tmp_in, "rb") as rfh:
+                while True:
+                    buf = rfh.read(import_service.CHUNK_SIZE)
+                    if not buf:
+                        break
+                    yield buf
+
+        job = import_service.stream_upload_and_enqueue(
+            chunk_iter=_file_chunks(),
+            original_filename=raw_name,
+            source_id=source_id,
+            user_id=user["id"],
+            user_role=user.get("role", "reader"),
+            subdir=subdir,
+            library_id=library_id,
+            process_sync=sync,
+        )
+        log_admin_action(user["id"], "web_import_upload", json.dumps({"job_id": job["id"], "filename": job["original_filename"], "status": job["status"]}))
+        return {"status": "success", "job": job}
+    except import_service.ImportErrorBase as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+    finally:
+        tmp_in.unlink(missing_ok=True)
+
+
+@app.get("/api/v2/imports/jobs")
+def api_v2_imports_jobs_list(
+    request: Request,
+    response: Response,
+    limit: int = Query(default=50, ge=1, le=200),
+):
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"jobs": import_service.list_import_jobs(user["id"], user.get("role", "reader"), limit=limit)}
+
+
+@app.get("/api/v2/imports/jobs/{job_id}")
+def api_v2_imports_job_detail(job_id: str, request: Request, response: Response):
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    job = import_service.get_import_job(job_id, user["id"], user.get("role", "reader"))
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tarefa de importação não encontrada.")
+    return {"job": job}
+
+
+@app.post("/api/v2/imports/jobs/{job_id}/cancel")
+def api_v2_imports_job_cancel(job_id: str, request: Request, response: Response):
+    user = require_user(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        job = import_service.cancel_import_job(job_id, user["id"], user.get("role", "reader"))
+        if not job:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tarefa de importação não encontrada.")
+        return {"status": "success", "job": job}
+    except import_service.ImportErrorBase as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
 if __name__ == "__main__":
