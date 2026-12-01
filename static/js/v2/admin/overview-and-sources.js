@@ -87,7 +87,7 @@ export async function renderAdminOverview(main, ctx) {
     const ds = (diag && diag.summary) || {};
 
     const grid = document.createElement("div");
-    grid.className = "v2-me-stats-grid";
+    grid.className = "v2-me-stats-grid v2-stat-grid";
     grid.append(
       createAdminStat("Documentos ativos", lib.total_books || 0, `${lib.pdf_books || 0} PDFs · ${lib.epub_books || 0} EPUBs`, () => ctx.navigate("/admin/catalog")),
       createAdminStat("Tamanho do acervo", formatBytes(stg.books_bytes || 0), `Capas: ${formatBytes(stg.covers_size_bytes || 0)}`, () => ctx.navigate("/admin/diagnostics")),
