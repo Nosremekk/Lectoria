@@ -195,16 +195,16 @@ export function mountShell({
     }
     addGroup("", footerEntries);
   } else {
-    addGroup("Servidor", [
+    addGroup("Administração", [
       { href: "/admin", label: "Visão geral", icon: "home" },
-      { href: "/admin/libraries", label: "Bibliotecas", icon: "library" },
-      { href: "/admin/metadata", label: "Metadados", icon: "book" },
-      { href: "/admin/users", label: "Usuários", icon: "users" },
-      { href: "/admin/tasks", label: "Tarefas agendadas", icon: "clock" },
-      { href: "/admin/storage", label: "Armazenamento", icon: "hardDrive" },
-      { href: "/admin/backups", label: "Backups", icon: "folder" },
-      { href: "/admin/security", label: "Rede e segurança", icon: "shield" },
-      { href: "/admin/logs", label: "Logs e auditoria", icon: "fileText" },
+      { href: "/admin/libraries", label: "Bibliotecas e fontes", icon: "library" },
+      { href: "/admin/catalog", label: "Catálogo bibliográfico", icon: "book" },
+      { href: "/admin/quality", label: "Qualidade dos metadados", icon: "search" },
+      { href: "/admin/covers", label: "Capas", icon: "bookmark" },
+      { href: "/admin/imports", label: "Importação e upload", icon: "folder" },
+      { href: "/admin/tasks", label: "Tarefas e processamento", icon: "clock" },
+      { href: "/admin/users", label: "Usuários e permissões", icon: "users" },
+      { href: "/admin/diagnostics", label: "Diagnóstico e manutenção", icon: "shield" },
     ]);
   }
 
