@@ -124,7 +124,7 @@ def test_phase134_clean_install_and_v13_to_v14_migration_preserves_all_data(tmp_
     clean_db = tmp_path / "clean_v14.db"
     database.init_db(clean_db)
     with database.get_db(clean_db) as conn:
-        assert conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == 14
+        assert conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == database.SCHEMA_VERSION
         assert conn.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
         assert conn.execute("PRAGMA foreign_key_check;").fetchall() == []
         # Biblioteca física inicial criada a partir da library_sources padrão
@@ -137,11 +137,11 @@ def test_phase134_clean_install_and_v13_to_v14_migration_preserves_all_data(tmp_
     database.init_db(mig_db)
 
     # Backup pré-migração criado automaticamente
-    bak_file = mig_db.with_name("lectoria_pre_migration_v13_to_v14.db.bak")
+    bak_file = mig_db.with_name(f"lectoria_pre_migration_v13_to_v{database.SCHEMA_VERSION}.db.bak")
     assert bak_file.exists()
 
     with database.get_db(mig_db) as conn:
-        assert conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == 14
+        assert conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == database.SCHEMA_VERSION
         assert conn.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
         assert conn.execute("PRAGMA foreign_key_check;").fetchall() == []
 
@@ -361,7 +361,7 @@ def test_phase134_apis_hierarchy_duplicates_reversion_isolation_and_backup(clien
             bak_db = Path(bak["path"])
         assert bak_db.exists()
         val = backup_service.validate_backup_sqlite(bak_db)
-        assert val["schema_version"] == 14
+        assert val["schema_version"] == database.SCHEMA_VERSION
     finally:
         with database.get_db() as conn:
             for bid in inserted_ids:

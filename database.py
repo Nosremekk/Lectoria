@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Generator, Optional
 import config
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 
 def get_connection(db_path: Optional[Path] = None) -> sqlite3.Connection:
@@ -163,6 +163,10 @@ def init_db(db_path: Optional[Path] = None) -> None:
             if current_version < 14 <= SCHEMA_VERSION:
                 _apply_migration_v14(cursor)
                 cursor.execute("INSERT INTO schema_migrations (version) VALUES (14);")
+
+            if current_version < 15 <= SCHEMA_VERSION:
+                _apply_migration_v15(cursor)
+                cursor.execute("INSERT INTO schema_migrations (version) VALUES (15);")
 
             conn.commit()
         except Exception:
@@ -2314,6 +2318,110 @@ def _apply_migration_v14(cursor: sqlite3.Cursor) -> None:
     from bibliographic_service import backfill_bibliographic_model_in_cursor
 
     backfill_bibliographic_model_in_cursor(cursor)
+
+
+def _apply_migration_v15(cursor: sqlite3.Cursor) -> None:
+    """
+    Migração v14 -> v15 (Fase 13.8):
+    - Distinção explícita entre fontes externas somente-leitura (`readonly_external`)
+      e destinos gerenciados graváveis (`managed_writable`) em `library_sources`.
+    - Permissão granular de upload (`can_upload`) em `user_source_permissions`.
+    - Tabela `import_jobs` para processamento assíncrono persistente de uploads web.
+    - Tabela `bibliographic_change_history` para auditoria e reversão segura de edições
+      bibliográficas individuais e em lote.
+    - Tabela `cover_history` para restauração da capa anterior sem alterar originais.
+    """
+    # 1. Colunas de política de escrita em library_sources (todas existentes permanecem somente-leitura)
+    src_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(library_sources);").fetchall()}
+    if "source_mode" not in src_cols:
+        cursor.execute(
+            "ALTER TABLE library_sources ADD COLUMN source_mode TEXT NOT NULL DEFAULT 'readonly_external';"
+        )
+    if "allow_upload" not in src_cols:
+        cursor.execute(
+            "ALTER TABLE library_sources ADD COLUMN allow_upload INTEGER NOT NULL DEFAULT 0;"
+        )
+
+    # 2. Permissão granular de upload em user_source_permissions
+    usp_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(user_source_permissions);").fetchall()}
+    if "can_upload" not in usp_cols:
+        cursor.execute(
+            "ALTER TABLE user_source_permissions ADD COLUMN can_upload INTEGER NOT NULL DEFAULT 0;"
+        )
+
+    # 3. Tabela persistente de jobs de importação / upload web (Subfases 13.8.6 e 13.8.7)
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS import_jobs (
+            id TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            source_id INTEGER NOT NULL REFERENCES library_sources(id) ON DELETE CASCADE,
+            library_id TEXT NULL,
+            subdir TEXT NOT NULL DEFAULT '',
+            original_filename TEXT NOT NULL,
+            stored_rel_path TEXT NULL,
+            format TEXT NOT NULL DEFAULT '',
+            filesize INTEGER NOT NULL DEFAULT 0,
+            sha256 TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'queued'
+                CHECK (status IN ('queued', 'validating', 'processing', 'completed', 'duplicate', 'failed', 'cancelled')),
+            progress_percent INTEGER NOT NULL DEFAULT 0,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 3,
+            book_id TEXT NULL REFERENCES books(id) ON DELETE SET NULL,
+            work_id TEXT NULL,
+            error_message TEXT NOT NULL DEFAULT '',
+            details_json TEXT NOT NULL DEFAULT '{}',
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            completed_at TIMESTAMP NULL
+        );
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_import_jobs_status ON import_jobs(status, created_at DESC);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_import_jobs_user ON import_jobs(user_id, created_at DESC);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_import_jobs_sha256 ON import_jobs(sha256);")
+
+    # 4. Histórico reversível de alterações bibliográficas (Subfase 13.8.3)
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS bibliographic_change_history (
+            id TEXT PRIMARY KEY,
+            admin_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+            target_type TEXT NOT NULL DEFAULT 'book',
+            target_id TEXT NOT NULL,
+            book_id TEXT NULL REFERENCES books(id) ON DELETE SET NULL,
+            action TEXT NOT NULL,
+            before_json TEXT NOT NULL DEFAULT '{}',
+            after_json TEXT NOT NULL DEFAULT '{}',
+            is_reverted INTEGER NOT NULL DEFAULT 0 CHECK (is_reverted IN (0, 1)),
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_bib_change_hist_created ON bibliographic_change_history(created_at DESC);"
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_bib_change_hist_book ON bibliographic_change_history(book_id, created_at DESC);"
+    )
+
+    # 5. Histórico de capas para restauração segura da capa anterior (Subfase 13.8.4)
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cover_history (
+            id TEXT PRIMARY KEY,
+            book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            previous_cover_type TEXT NOT NULL DEFAULT 'none',
+            backup_filename TEXT NULL,
+            admin_user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        """
+    )
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_cover_history_book ON cover_history(book_id, created_at DESC);"
+    )
 
 
 

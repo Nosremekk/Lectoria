@@ -92,6 +92,23 @@ BACKUPS_DIR = Path(
     os.getenv("LECTORIA_BACKUPS_DIR", str(STORAGE_ROOT / "backups"))
 ).expanduser().resolve()
 
+# Diretório dedicado para bibliotecas gerenciadas e uploads web (Fase 13.8 — gravável sob hardening RO)
+IMPORTS_DIR = Path(
+    os.getenv("LECTORIA_IMPORTS_DIR", str(DATA_DIR / "imports"))
+).expanduser().resolve()
+
+try:
+    MAX_UPLOAD_FILE_BYTES = max(1, int(os.getenv("LECTORIA_MAX_UPLOAD_MB", "250"))) * 1024 * 1024
+except ValueError:
+    MAX_UPLOAD_FILE_BYTES = 250 * 1024 * 1024
+
+try:
+    MIN_FREE_DISK_BYTES = max(16, int(os.getenv("LECTORIA_MIN_FREE_DISK_MB", "256"))) * 1024 * 1024
+except ValueError:
+    MIN_FREE_DISK_BYTES = 256 * 1024 * 1024
+
+MAX_IMPORT_CONCURRENCY = 1
+
 # Rede e escuta HTTP
 HOST = os.getenv("LECTORIA_HOST", "0.0.0.0")
 # Porta padrão 8765 para evitar conflitos com o Jellyfin (que utiliza 8096/8920)
@@ -223,7 +240,7 @@ HSTS_ENABLED = parse_bool_env("LECTORIA_HSTS_ENABLED", os.getenv("LECTORIA_HSTS_
 
 def ensure_runtime_directories() -> None:
     """Garante a existência dos diretórios locais essenciais para execução."""
-    for directory in (LIBRARY_DIR, DATA_DIR, COVERS_DIR, BACKUPS_DIR):
+    for directory in (LIBRARY_DIR, DATA_DIR, COVERS_DIR, BACKUPS_DIR, IMPORTS_DIR):
         directory.mkdir(parents=True, exist_ok=True)
 
 

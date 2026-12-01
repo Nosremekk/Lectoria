@@ -54,6 +54,8 @@ def test_env():
     config.DB_PATH = test_data / "lectoria.db"
     config.COVERS_DIR = test_data / "covers"
     config.COVERS_DIR.mkdir(parents=True, exist_ok=True)
+    config.IMPORTS_DIR = test_data / "imports"
+    config.IMPORTS_DIR.mkdir(parents=True, exist_ok=True)
     test_backups = tmp_path / "backups"
     test_backups.mkdir(parents=True, exist_ok=True)
     config.BACKUPS_DIR = test_backups
