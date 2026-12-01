@@ -1035,7 +1035,10 @@ def apply_epub_embedded_cover(book_id: str, admin_user_id: Optional[int] = None)
         if (row["format"] or "").lower() != "epub":
             raise CoverValidationError("Extração de capa EPUB disponível apenas para livros EPUB.")
 
-    epub_path = library.get_book_file_path(book_id)
+    try:
+        epub_path, _, _ = library.resolve_book_file_for_user(book_id)
+    except Exception:
+        epub_path = None
     if not epub_path or not epub_path.exists():
         raise CoverValidationError("Arquivo EPUB indisponível no disco.")
 
@@ -1067,7 +1070,10 @@ def extract_pdf_page_cover(book_id: str, page_number: int, admin_user_id: Option
         if (row["format"] or "").lower() != "pdf":
             raise CoverValidationError("Seleção de página como capa disponível apenas para PDFs.")
 
-    pdf_path = library.get_book_file_path(book_id)
+    try:
+        pdf_path, _, _ = library.resolve_book_file_for_user(book_id)
+    except Exception:
+        pdf_path = None
     if not pdf_path or not pdf_path.exists():
         raise CoverValidationError("Arquivo PDF indisponível no disco.")
 

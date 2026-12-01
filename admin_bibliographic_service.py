@@ -129,8 +129,8 @@ def get_bibliographic_diagnostics() -> Dict[str, Any]:
             SELECT b.id, b.source_id, b.bib_work_id, b.edition_id, b.title, b.subtitle,
                    b.author, b.publisher, b.publish_year, b.language, b.isbn10, b.isbn13,
                    b.edition, b.volume, b.description, b.cover_type, b.format,
-                   b.document_kind, b.identification_status, b.metadata_confidence,
-                   b.metadata_source, b.locked_fields,
+                   b.document_kind, b.identification_status,
+                   b.metadata_source, b.manual_lock_fields AS locked_fields,
                    w.series_id, s.name AS series_name, w.series_index,
                    (SELECT COUNT(*) FROM book_categories bc WHERE bc.book_id = b.id) AS cat_count
             FROM books b
@@ -149,7 +149,7 @@ def get_bibliographic_diagnostics() -> Dict[str, Any]:
             """
         ).fetchall()
 
-        author_rows = conn.execute("SELECT id, name, normalized_name FROM authors;").fetchall()
+        author_rows = conn.execute("SELECT id, name, normalized_key AS normalized_name FROM authors;").fetchall()
 
     issues_map: Dict[str, List[Dict[str, Any]]] = {
         "unclassified": [],
@@ -184,7 +184,7 @@ def get_bibliographic_diagnostics() -> Dict[str, Any]:
         if int(r["cat_count"] or 0) == 0:
             issues_map["unclassified"].append({"book_id": bid, "title": title, "evidence": "Sem categoria vinculada"})
 
-        sanitized_author = metadata_service.sanitize_author_name(author) if author else None
+        sanitized_author = metadata_service.normalize_author_name(author) if author else None
         if not author or not sanitized_author:
             issues_map["missing_or_invalid_author"].append(
                 {
@@ -239,14 +239,14 @@ def get_bibliographic_diagnostics() -> Dict[str, Any]:
                 {"book_id": bid, "title": title, "evidence": f"Sem capa real (cover_type={cov or 'none'})"}
             )
 
-        conf = float(r["metadata_confidence"] or 0.0)
+        id_st = (r["identification_status"] or "").strip().lower()
         missing_core = sum(1 for v in (desc, publisher, r["publish_year"]) if not v)
-        if (conf > 0 and conf < 0.65) or missing_core >= 2:
+        if id_st in ("low_confidence", "needs_review", "conflict", "pending", "") or missing_core >= 2:
             issues_map["low_confidence_or_incomplete"].append(
                 {
                     "book_id": bid,
                     "title": title,
-                    "evidence": f"Confiança={round(conf, 2)}, campos essenciais ausentes={missing_core}/3",
+                    "evidence": f"Status={id_st or 'pendente'}, campos essenciais ausentes={missing_core}/3",
                 }
             )
 
@@ -383,7 +383,7 @@ def list_admin_catalog(
                    b.title, b.subtitle, b.author, b.publisher, b.publish_year, b.language,
                    b.isbn10, b.isbn13, b.edition, b.volume, b.description, b.format,
                    b.filesize, b.page_count, b.cover_type, b.document_kind,
-                   b.metadata_source, b.metadata_confidence, b.locked_fields,
+                   b.metadata_source, b.identification_status, b.manual_lock_fields AS locked_fields,
                    w.series_id, s.name AS series_name, w.series_index,
                    (SELECT bc.category_id FROM book_categories bc WHERE bc.book_id = b.id LIMIT 1) AS category_id,
                    (SELECT bc.subcategory FROM book_categories bc WHERE bc.book_id = b.id LIMIT 1) AS subcategory
@@ -432,7 +432,7 @@ def _snapshot_book_bib(conn, book_id: str) -> Optional[Dict[str, Any]]:
         """
         SELECT b.id, b.bib_work_id, b.edition_id, b.title, b.subtitle, b.author,
                b.publisher, b.publish_year, b.language, b.isbn10, b.isbn13,
-               b.edition, b.volume, b.description, b.document_kind, b.locked_fields,
+               b.edition, b.volume, b.description, b.document_kind, b.manual_lock_fields AS locked_fields,
                (SELECT bc.category_id FROM book_categories bc WHERE bc.book_id = b.id LIMIT 1) AS category_id,
                (SELECT bc.subcategory FROM book_categories bc WHERE bc.book_id = b.id LIMIT 1) AS subcategory,
                s.name AS series_name
@@ -482,7 +482,7 @@ def _apply_single_book_update_in_conn(
                 locked.add(key)
 
     if lock_edited_fields and set_clauses:
-        set_clauses.append("locked_fields = ?")
+        set_clauses.append("manual_lock_fields = ?")
         params.append(json.dumps(sorted(locked)))
         set_clauses.append("metadata_source = 'manual'")
 
@@ -511,9 +511,6 @@ def _apply_single_book_update_in_conn(
             w_params.append(changes["title"].strip())
             w_updates.append("sort_title = ?")
             w_params.append(changes["title"].strip().lower())
-        if "subtitle" in changes:
-            w_updates.append("subtitle = ?")
-            w_params.append((changes["subtitle"] or "").strip() or None)
         if "description" in changes:
             w_updates.append("synopsis = ?")
             w_params.append((changes["description"] or "").strip() or None)
@@ -524,14 +521,14 @@ def _apply_single_book_update_in_conn(
             sname = (changes["series_name"] or "").strip()
             if sname:
                 snorm = _norm_key(sname)
-                srow = conn.execute("SELECT id FROM series WHERE normalized_name = ?;", (snorm,)).fetchone()
+                srow = conn.execute("SELECT id FROM series WHERE normalized_key = ?;", (snorm,)).fetchone()
                 if srow:
                     sid = srow["id"]
                 else:
                     sid = str(uuid.uuid4())
                     conn.execute(
-                        "INSERT INTO series (id, name, normalized_name) VALUES (?, ?, ?);",
-                        (sid, sname, snorm),
+                        "INSERT INTO series (id, name, sort_name, normalized_key) VALUES (?, ?, ?, ?);",
+                        (sid, sname, sname.lower(), snorm),
                     )
                 w_updates.append("series_id = ?")
                 w_params.append(sid)
@@ -550,17 +547,17 @@ def _apply_single_book_update_in_conn(
                     anorm = _norm_key(aname)
                     if not anorm:
                         continue
-                    arow = conn.execute("SELECT id FROM authors WHERE normalized_name = ?;", (anorm,)).fetchone()
+                    arow = conn.execute("SELECT id FROM authors WHERE normalized_key = ?;", (anorm,)).fetchone()
                     if arow:
                         aid = arow["id"]
                     else:
                         aid = str(uuid.uuid4())
                         conn.execute(
-                            "INSERT INTO authors (id, name, normalized_name) VALUES (?, ?, ?);",
-                            (aid, aname, anorm),
+                            "INSERT INTO authors (id, name, sort_name, normalized_key) VALUES (?, ?, ?, ?);",
+                            (aid, aname, aname.lower(), anorm),
                         )
                     conn.execute(
-                        "INSERT OR IGNORE INTO work_authors (work_id, author_id, role, position) VALUES (?, ?, ?, ?);",
+                        "INSERT OR IGNORE INTO work_authors (work_id, author_id, role, display_order) VALUES (?, ?, ?, ?);",
                         (wid, aid, role, idx),
                     )
 
@@ -578,11 +575,11 @@ def _apply_single_book_update_in_conn(
                     if srow:
                         sub_id = srow["id"]
                     else:
-                        sub_id = str(uuid.uuid4())
-                        conn.execute(
-                            "INSERT INTO subcategories (id, category_id, name, normalized_name) VALUES (?, ?, ?, ?);",
-                            (sub_id, int(cat_id), subcat_name, _norm_key(subcat_name)),
+                        cur_sub = conn.execute(
+                            "INSERT INTO subcategories (category_id, name, normalized_key) VALUES (?, ?, ?);",
+                            (int(cat_id), subcat_name, _norm_key(subcat_name)),
                         )
+                        sub_id = cur_sub.lastrowid
                 conn.execute(
                     "INSERT OR IGNORE INTO work_categories (work_id, category_id, subcategory_id) VALUES (?, ?, ?);",
                     (wid, int(cat_id), sub_id),
@@ -592,11 +589,14 @@ def _apply_single_book_update_in_conn(
         e_updates, e_params = [], []
         for bk, ek in (
             ("title", "title"),
+            ("subtitle", "subtitle"),
             ("publisher", "publisher_name"),
             ("publish_year", "publish_year"),
             ("language", "language"),
+            ("isbn10", "isbn10"),
             ("isbn13", "isbn13"),
             ("edition", "edition_label"),
+            ("volume", "volume_label"),
         ):
             if bk in changes:
                 v = changes[bk]

@@ -165,13 +165,18 @@ def create_managed_source(name: str, subdir: str = "") -> Dict[str, Any]:
         )
         source_id = cur.lastrowid
         # Cria biblioteca física correspondente no modelo v14
-        lib_id = f"src-{source_id}"
+        lib_id = f"lib-src-{source_id}"
+        slug = f"managed-{source_id}-{re.sub(r'[^a-z0-9]+', '-', clean_name.lower()).strip('-') or 'imports'}"
         conn.execute(
             """
-            INSERT OR IGNORE INTO libraries (id, name, kind, source_id, is_active, sort_order)
-            VALUES (?, ?, 'physical', ?, 1, ?);
+            INSERT OR IGNORE INTO libraries (id, slug, name, description, kind, display_order, is_active)
+            VALUES (?, ?, ?, 'Biblioteca gerenciada para uploads web', 'physical', ?, 1);
             """,
-            (lib_id, clean_name, source_id, int(source_id or 10)),
+            (lib_id, slug, clean_name, int(source_id or 10)),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO library_source_links (library_id, source_id) VALUES (?, ?);",
+            (lib_id, source_id),
         )
         return {
             "id": source_id,
@@ -215,14 +220,14 @@ def set_source_upload_policy(source_id: int, source_mode: str, allow_upload: boo
 
 
 def set_user_source_upload_permission(user_id: int, source_id: int, can_access: bool, can_upload: bool) -> Dict[str, Any]:
-    """Define permissões separadas de leitura (`can_access`) e upload (`can_upload`) por usuário e fonte."""
+    """Define permissões separadas de leitura (`can_read`) e upload (`can_upload`) por usuário e fonte."""
     with get_db() as conn:
         conn.execute(
             """
-            INSERT INTO user_source_permissions (user_id, source_id, can_access, can_upload)
+            INSERT INTO user_source_permissions (user_id, source_id, can_read, can_upload)
             VALUES (?, ?, ?, ?)
             ON CONFLICT(user_id, source_id) DO UPDATE SET
-                can_access = excluded.can_access,
+                can_read = excluded.can_read,
                 can_upload = excluded.can_upload;
             """,
             (int(user_id), int(source_id), 1 if can_access else 0, 1 if (can_access and can_upload) else 0),
@@ -244,10 +249,10 @@ def can_user_upload_to_source(user_id: int, user_role: str, source_id: int) -> T
         if user_role == "admin":
             return True, dict(src)
         perm = conn.execute(
-            "SELECT can_access, can_upload FROM user_source_permissions WHERE user_id = ? AND source_id = ?;",
+            "SELECT can_read, can_upload FROM user_source_permissions WHERE user_id = ? AND source_id = ?;",
             (int(user_id), int(source_id)),
         ).fetchone()
-        if perm and perm["can_access"] and perm["can_upload"]:
+        if perm and perm["can_read"] and perm["can_upload"]:
             return True, dict(src)
         return False, dict(src)
 
@@ -258,9 +263,8 @@ def list_upload_destinations(user_id: int, user_role: str) -> List[Dict[str, Any
         rows = conn.execute(
             """
             SELECT ls.id, ls.name, ls.path, ls.source_mode, ls.allow_upload, ls.is_active,
-                   l.id AS library_id
+                   (SELECT lsl.library_id FROM library_source_links lsl WHERE lsl.source_id = ls.id LIMIT 1) AS library_id
             FROM library_sources ls
-            LEFT JOIN libraries l ON l.source_id = ls.id AND l.kind = 'physical'
             WHERE ls.is_active = 1
             ORDER BY ls.id ASC;
             """
@@ -269,10 +273,10 @@ def list_upload_destinations(user_id: int, user_role: str) -> List[Dict[str, Any
         user_perms = {}
         if user_role != "admin":
             for r in conn.execute(
-                "SELECT source_id, can_access, can_upload FROM user_source_permissions WHERE user_id = ?;",
+                "SELECT source_id, can_read, can_upload FROM user_source_permissions WHERE user_id = ?;",
                 (int(user_id),),
             ).fetchall():
-                user_perms[int(r["source_id"])] = (bool(r["can_access"]), bool(r["can_upload"]))
+                user_perms[int(r["source_id"])] = (bool(r["can_read"]), bool(r["can_upload"]))
 
     result = []
     for r in rows:
@@ -484,6 +488,7 @@ def stream_upload_and_enqueue(
                         json.dumps({"duplicate_of_title": dup_job["title"], **val_info}, ensure_ascii=False),
                     ),
                 )
+                conn.commit()
                 return get_import_job(job_id, user_id=user_id, user_role=user_role)
 
         # Publicação atômica sem sobrescrita silenciosa

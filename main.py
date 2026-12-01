@@ -14,6 +14,7 @@ import secrets
 import shutil
 from typing import Any, Dict, List, Literal, Optional, Union
 from urllib.parse import urlparse
+import uuid
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
@@ -23,6 +24,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 import config
+import covers_service
 from database import SCHEMA_VERSION, get_db, init_db
 from auth_service import (
     SESSION_COOKIE_NAME,

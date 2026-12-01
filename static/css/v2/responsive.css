@@ -44,6 +44,29 @@
 
 /* Mobile (<= 640px — cobrindo 360px e 390px) */
 @media (max-width: 640px) {
+  .v2-topbar {
+    gap: var(--v2-space-2);
+    padding: 0 var(--v2-space-2);
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .v2-topbar-left,
+  .v2-topbar-right {
+    min-width: 0;
+    gap: var(--v2-space-1);
+  }
+
+  .v2-brand-badge {
+    display: none;
+  }
+
+  .v2-topbar-right .v2-btn {
+    padding: 0 var(--v2-space-2);
+    font-size: var(--v2-text-xs);
+    white-space: nowrap;
+  }
+
   .v2-bottom-nav {
     display: grid;
   }
@@ -148,8 +171,29 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .v2-stat-value {
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
   .v2-editorial-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v2-editorial-card,
+  .v2-form-card,
+  .v2-form-row,
+  .v2-page-header {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .v2-form-row {
+    flex-wrap: wrap;
+  }
+
+  .v2-page-header {
+    flex-wrap: wrap;
   }
 
   .v2-atlas-graph-svg {
