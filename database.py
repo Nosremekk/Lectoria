@@ -2424,6 +2424,20 @@ def _apply_migration_v15(cursor: sqlite3.Cursor) -> None:
         "CREATE INDEX IF NOT EXISTS idx_cover_history_book ON cover_history(book_id, created_at DESC);"
     )
 
+    # 6. Sanitização defensiva de referências órfãs ON DELETE SET NULL em admin_audit_log
+    #    (caso algum registro legado tenha perdido o usuário fora de PRAGMA foreign_keys=ON)
+    audit_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(admin_audit_log);").fetchall()}
+    user_cols = {row["name"] for row in cursor.execute("PRAGMA table_info(users);").fetchall()}
+    if "admin_user_id" in audit_cols and "id" in user_cols:
+        cursor.execute(
+            """
+            UPDATE admin_audit_log
+            SET admin_user_id = NULL
+            WHERE admin_user_id IS NOT NULL
+              AND admin_user_id NOT IN (SELECT id FROM users);
+            """
+        )
+
 
 
 
