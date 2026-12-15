@@ -112,7 +112,9 @@ body.reader-body .reader-title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 280px;
+  min-width: 120px;
+  max-width: none;
+  flex: 0 1 auto;
 }
 
 .reader-chapter-crumb {
@@ -121,7 +123,8 @@ body.reader-body .reader-title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 180px;
+  max-width: 220px;
+  flex: 0 2 auto;
 }
 
 body.reader-body .reader-center {
@@ -229,7 +232,9 @@ body.reader-body.is-epub-mode .page-controls {
 body.reader-body.is-epub-mode #btn-tool-draw,
 body.reader-body.is-epub-mode #btn-toggle-thumbnails,
 body.reader-body.is-epub-mode .view-mode-toggles,
-body.reader-body.is-epub-mode .zoom-controls {
+body.reader-body.is-epub-mode .zoom-controls,
+body.reader-body.is-epub-mode .r-pdf-only-section,
+body.reader-body.is-epub-mode #btn-mobile-toggle-mode {
   display: none !important;
 }
 
@@ -260,6 +265,13 @@ body.reader-body .drawing-toolbar {
 body.reader-body .drawing-toolbar.visible,
 body.reader-body .drawing-toolbar.active {
   display: flex !important;
+}
+
+@media (min-width: 1024px) {
+  body.reader-body.is-drawer-open .drawing-toolbar {
+    padding-right: 368px !important;
+    justify-content: flex-start;
+  }
 }
 
 body.reader-body .drawing-toolbar .btn {
@@ -295,7 +307,7 @@ body.reader-body .drawing-toolbar .btn.active {
   padding: 14px;
   flex-direction: column;
   gap: 12px;
-  z-index: 45;
+  z-index: 260 !important;
   color: var(--r-text);
 }
 
@@ -362,6 +374,52 @@ body.reader-body .drawing-toolbar .btn.active {
   color: var(--r-accent);
 }
 
+.r-pop-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.r-inline-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.r-mono-pill {
+  font-family: var(--r-font-mono);
+  font-size: 0.74rem;
+  color: var(--r-text-muted);
+  min-width: 38px;
+  text-align: center;
+}
+
+.r-pop-page-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.r-more-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.r-more-actions-grid .r-pop-action-btn {
+  width: 100%;
+  text-align: center;
+}
+
+.r-epub-popover-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--r-border);
+}
+
 /* Barra de busca limpa (PDF e EPUB) */
 body.reader-body .reader-search-bar {
   position: static !important;
@@ -388,11 +446,21 @@ body.reader-body .reader-viewport {
   padding-bottom: 20px;
 }
 
-/* Ajuste (a): Atenuação confortável da folha PDF em Tema Escuro sem inversão destrutiva de imagens */
+/* Ajuste (a): Atenuação confortável da folha PDF em Tema Escuro com 3 níveis de contraste sem inverter imagens */
 [data-theme="dark"] body.reader-body.pdf-night-dim #pdf-canvas,
 [data-theme="dark"] body.reader-body.pdf-night-dim .page-slot canvas {
-  filter: brightness(0.80) contrast(0.96) sepia(0.08);
+  filter: brightness(0.76) contrast(1.08) sepia(0.06);
   transition: filter 0.18s ease;
+}
+
+[data-theme="dark"] body.reader-body.pdf-night-dim[data-pdf-dim="soft"] #pdf-canvas,
+[data-theme="dark"] body.reader-body.pdf-night-dim[data-pdf-dim="soft"] .page-slot canvas {
+  filter: brightness(0.85) contrast(1.02) sepia(0.08);
+}
+
+[data-theme="dark"] body.reader-body.pdf-night-dim[data-pdf-dim="high"] #pdf-canvas,
+[data-theme="dark"] body.reader-body.pdf-night-dim[data-pdf-dim="high"] .page-slot canvas {
+  filter: brightness(0.70) contrast(1.18) sepia(0.04);
 }
 
 [data-theme="sepia"] body.reader-body #pdf-canvas,
@@ -575,11 +643,23 @@ body.reader-body.is-viewport-zoomed .tablet-dock-toolbar {
   }
 }
 
-/* Tablet Dock discreto (sem duplicar controles, mantendo compatibilidade E2E) */
+/* Tablet Dock discreto (sem duplicar tema, caderno ou fonte já presentes na barra superior) */
 body.reader-body .tablet-dock-toolbar {
   background: var(--r-bg-panel) !important;
   border: 1px solid var(--r-border-strong) !important;
   box-shadow: none !important;
   border-radius: 10px !important;
   opacity: 0.92;
+}
+
+body.reader-body #tablet-dock-toolbar #btn-tablet-theme,
+body.reader-body #tablet-dock-toolbar #btn-tablet-drawer,
+body.reader-body #tablet-dock-toolbar #tablet-epub-tools,
+body.reader-body #tablet-dock-toolbar .tablet-dock-divider:last-of-type,
+body.reader-body #tablet-dock-toolbar .tablet-dock-group:last-child {
+  display: none !important;
+}
+
+body.reader-body.is-epub-mode #tablet-dock-toolbar .tablet-dock-divider {
+  display: none !important;
 }

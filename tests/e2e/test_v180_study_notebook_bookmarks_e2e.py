@@ -334,7 +334,10 @@ def test_v180_study_notebook_and_bookmarks_e2e(notebook_server):
             page_b.goto(pdf_url, wait_until="networkidle")
             page_b.wait_for_selector("#single-page-wrapper canvas", timeout=15000)
 
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.select_option("#layer-view-mode-select", "hidden")
+            page_b.keyboard.press("Escape")
             page_b.click("#btn-toggle-drawer")
             page_b.wait_for_selector("#annotations-drawer.active", timeout=5000)
             page_b.wait_for_timeout(400)
@@ -400,9 +403,12 @@ def test_v180_study_notebook_and_bookmarks_e2e(notebook_server):
             assert page_b.input_value("#page-num-input") == "4"
 
             # --- 19, 21 & 22. Marcadores pessoais PDF (criação, privacidade e exclusão) ---
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.click("#btn-toggle-bookmark")
             page_b.wait_for_timeout(400)
             assert "is-bookmarked" in (page_b.get_attribute("#btn-toggle-bookmark", "class") or "")
+            page_b.click("#btn-reader-more")
             page_b.click('.drawer-tab[data-drawer-filter="bookmarks"]')
             page_b.wait_for_timeout(250)
             assert page_b.locator("#drawer-items-list .annotation-item").count() == 1
@@ -437,8 +443,11 @@ def test_v180_study_notebook_and_bookmarks_e2e(notebook_server):
             page_b.wait_for_selector("#epub-viewer iframe", timeout=15000)
             page_b.wait_for_timeout(700)
 
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.click("#btn-toggle-bookmark")
             page_b.wait_for_timeout(400)
+            page_b.keyboard.press("Escape")
             page_b.click("#btn-toggle-drawer")
             page_b.wait_for_selector("#annotations-drawer.active", timeout=5000)
             page_b.click('.drawer-tab[data-drawer-filter="bookmarks"]')

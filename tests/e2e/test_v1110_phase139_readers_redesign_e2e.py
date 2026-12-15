@@ -171,19 +171,59 @@ def test_phase139_unified_pdf_and_epub_readers_e2e(tmp_path):
             assert page.evaluate("() => document.body.classList.contains('is-focus-mode')") is True
             page.evaluate("() => document.body.classList.remove('is-focus-mode')")
 
-            # Zero overflow em 360, 390, 768, 1024 e 1366px
+            # Regressão visual: barra superior podada (<= 5 botões visíveis em .reader-right)
+            vis_header_btns = page.evaluate("""() => {
+                return Array.from(document.querySelectorAll('.reader-right > button')).filter(
+                    (b) => window.getComputedStyle(b).display !== 'none'
+                ).length;
+            }""")
+            assert vis_header_btns <= 5, f"Esperado <= 5 botões na barra superior PDF, encontrado {vis_header_btns}"
+
+            # Regressão visual: contraste noturno (Suave / Médio / Alto)
+            page.click("#btn-reader-appearance")
+            page.wait_for_selector("#reader-appearance-popover.open", timeout=5000)
+            page.click('#r-pdf-dim-level [data-dim-level="high"]')
+            assert page.evaluate("() => document.body.getAttribute('data-pdf-dim')") == "high"
+            page.click('#r-pdf-dim-level [data-dim-level="medium"]')
+            page.keyboard.press("Escape")
+
+            # Regressão visual: #drawing-toolbar não é cortada pelo Caderno (#annotations-drawer) no desktop
+            page.click("#btn-tool-draw")
+            page.wait_for_selector("#drawing-toolbar.active", timeout=5000)
+            page.click("#btn-toggle-drawer")
+            page.wait_for_selector("#annotations-drawer.active", timeout=5000)
+            page.wait_for_timeout(150)
+            close_vs_drawer = page.evaluate("""() => {
+                const closeBtn = document.getElementById('btn-draw-close').getBoundingClientRect();
+                const drawer = document.getElementById('annotations-drawer').getBoundingClientRect();
+                return { closeRight: closeBtn.right, drawerLeft: drawer.left };
+            }""")
+            assert close_vs_drawer["closeRight"] <= close_vs_drawer["drawerLeft"] + 2, f"Barra de desenho cortada pelo Caderno: {close_vs_drawer}"
+            page.click("#btn-close-drawer")
+            page.click("#btn-draw-close")
+
+            # Zero overflow em 360, 390, 768, 1024 e 1366px + título legível em tablet
             for vw, vh in ((360, 800), (390, 844), (768, 1024), (1024, 768), (1366, 900)):
                 page.set_viewport_size({"width": vw, "height": vh})
                 page.wait_for_timeout(120)
                 ov = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
                 assert ov is False, f"Overflow horizontal no leitor PDF em {vw}x{vh}"
+                if vw in (768, 1024):
+                    title_w = page.evaluate("() => document.getElementById('reader-book-title').getBoundingClientRect().width")
+                    assert title_w >= 115, f"Título esmagado no tablet {vw}x{vh}: width={title_w}"
 
-            # 2. Leitor EPUB: is-epub-mode oculta controle 'Pág.', busca textual EPUB e zero overflow
+            # 2. Leitor EPUB: is-epub-mode oculta controle 'Pág.', barra podada (<= 4), busca textual EPUB e zero overflow
             page.set_viewport_size({"width": 1366, "height": 900})
             page.goto(f"{base_url}/reader/{ids['epubId']}", wait_until="domcontentloaded")
             page.wait_for_selector("#epub-viewer iframe", timeout=20000)
             assert page.evaluate("() => document.body.classList.contains('is-epub-mode')") is True
             assert page.locator(".page-controls").is_visible() is False
+            vis_epub_btns = page.evaluate("""() => {
+                return Array.from(document.querySelectorAll('.reader-right > button')).filter(
+                    (b) => window.getComputedStyle(b).display !== 'none'
+                ).length;
+            }""")
+            assert vis_epub_btns <= 4, f"Esperado <= 4 botões na barra superior EPUB, encontrado {vis_epub_btns}"
 
             # Busca textual no EPUB
             page.click("#btn-toggle-pdf-search")
@@ -200,6 +240,9 @@ def test_phase139_unified_pdf_and_epub_readers_e2e(tmp_path):
                 page.wait_for_timeout(120)
                 ov = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
                 assert ov is False, f"Overflow horizontal no leitor EPUB em {vw}x{vh}"
+                if vw == 390:
+                    mob_ind = (page.text_content("#btn-mobile-page-indicator") or "").strip()
+                    assert "/ 100" not in mob_ind and "%" in mob_ind, f"Rodapé mobile EPUB ainda exibe 1/100: {mob_ind}"
 
             real_console_errors = [e for e in console_errors if "Permissions policy violation: unload" not in e]
             assert page_errors == [], f"Page errors: {page_errors}"

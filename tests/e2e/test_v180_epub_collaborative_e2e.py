@@ -378,7 +378,9 @@ def test_v180_epub_collaborative_two_users_e2e(epub_collab_server):
             page_b.click("#btn-close-note-popover")
 
             # --- 10 & 19. Navegação por CFI pelo Caderno de Estudos ---
-            # Bob avança para o Capítulo 2 via TOC
+            # Bob avança para o Capítulo 2 via TOC (consolidado no popover de Aparência na Fase 13.9)
+            page_b.click("#btn-reader-appearance")
+            page_b.wait_for_selector("#reader-appearance-popover.open", timeout=5000)
             page_b.click("#btn-epub-toc")
             page_b.wait_for_selector("#toc-drawer.active", timeout=5000)
             page_b.locator("#toc-list .toc-item-link", has_text="Capítulo 2").click()
@@ -409,10 +411,13 @@ def test_v180_epub_collaborative_two_users_e2e(epub_collab_server):
             page_b.wait_for_timeout(500)
 
             # --- 12, 13, 14, 15, 16 & 17. Tipografia (A+, margem, espaçamento), tema sépia, resize e reabertura ---
+            page_b.click("#btn-reader-appearance")
+            page_b.wait_for_selector("#reader-appearance-popover.open", timeout=5000)
             page_b.click("#btn-epub-font-larger")
             page_b.click("#btn-epub-line-height")
             page_b.click("#btn-epub-margin")
             page_b.click("#btn-epub-theme-sepia")
+            page_b.keyboard.press("Escape")
             page_b.wait_for_timeout(500)
             assert page_b.get_attribute("html", "data-theme") == "sepia"
 
@@ -430,6 +435,8 @@ def test_v180_epub_collaborative_two_users_e2e(epub_collab_server):
             page_b.wait_for_selector("#epub-note-pins-layer .page-note-pin.is-public-other", timeout=10000)
 
             # --- 18. Controle de visualização de camadas no EPUB ---
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.select_option("#layer-view-mode-select", "mine")
             page_b.wait_for_timeout(400)
             assert page_b.locator("#epub-note-pins-layer .page-note-pin").count() == 0
@@ -446,6 +453,7 @@ def test_v180_epub_collaborative_two_users_e2e(epub_collab_server):
 
             page_b.select_option("#layer-view-mode-select", "all_visible")
             page_b.wait_for_timeout(400)
+            page_b.keyboard.press("Escape")
             assert page_b.locator("#epub-note-pins-layer .page-note-pin").count() == 0
 
             # --- 20. Regressão v1.7.0: EPUB com leitura coletiva exibe botão Compartilhar na Leitura Coletiva ---

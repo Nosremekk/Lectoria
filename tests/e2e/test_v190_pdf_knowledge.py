@@ -470,8 +470,11 @@ def test_v190_pdf_knowledge_full_flow_and_responsiveness(pdf_knowledge_server):
 
         # 9. Test cross-book PDF -> PDF navigation (book_pdf_a -> book_pdf_b#page=3)
         hl_p1_id = pdf_knowledge_server["hl_pdf_a_p1"]["id"]
+        page.click("#btn-reader-more")
+        page.wait_for_selector("#reader-more-popover.open", timeout=5000)
         page.fill("#page-num-input", "1")
         page.locator("#page-num-input").press("Enter")
+        page.keyboard.press("Escape")
         page.wait_for_selector(f'.highlight-box[data-highlight-id="{hl_p1_id}"]', timeout=10000)
         page.locator(f'.highlight-box[data-highlight-id="{hl_p1_id}"]').first.click()
         page.wait_for_selector("#highlight-popover", timeout=5000)

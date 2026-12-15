@@ -14,8 +14,13 @@
   const html = document.documentElement;
   const btnAppearance = document.getElementById("btn-reader-appearance");
   const popover = document.getElementById("reader-appearance-popover");
+  const btnMore = document.getElementById("btn-reader-more");
+  const morePopover = document.getElementById("reader-more-popover");
+  const btnMobileTheme = document.getElementById("btn-reader-theme-mobile");
+  const btnMobileSearchTop = document.getElementById("btn-mobile-search-top");
   const themeSeg = document.getElementById("r-theme-seg");
   const btnNightDim = document.getElementById("btn-pdf-night-dim");
+  const dimLevelSeg = document.getElementById("r-pdf-dim-level");
   const nightDimRow = document.getElementById("r-pdf-night-dim-row");
   const btnFocusToggle = document.getElementById("btn-toggle-focus-mode");
   const btnPdfOutline = document.getElementById("btn-pdf-outline");
@@ -87,19 +92,105 @@
     });
   }
 
-  // 2. Popover Editorial Único
+  function applyPdfDimLevel(level) {
+    const valid = ["soft", "medium", "high"].includes(level) ? level : "medium";
+    body.setAttribute("data-pdf-dim", valid);
+    try { localStorage.setItem("lectoria_pdf_dim_level", valid); } catch (_) {}
+    if (dimLevelSeg) {
+      dimLevelSeg.querySelectorAll("[data-dim-level]").forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-dim-level") === valid);
+      });
+    }
+  }
+
+  try {
+    applyPdfDimLevel(localStorage.getItem("lectoria_pdf_dim_level") || "medium");
+  } catch (_) {
+    applyPdfDimLevel("medium");
+  }
+
+  if (dimLevelSeg) {
+    dimLevelSeg.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-dim-level]");
+      if (!btn) return;
+      if (!body.classList.contains("pdf-night-dim")) setNightDim(true);
+      applyPdfDimLevel(btn.getAttribute("data-dim-level"));
+    });
+  }
+
+  // 2. Popovers Editoriais (Aparência + Mais Opções, mutuamente exclusivos)
+  function closeAllPopovers() {
+    if (popover) popover.classList.remove("open");
+    if (btnAppearance) btnAppearance.setAttribute("aria-expanded", "false");
+    if (morePopover) morePopover.classList.remove("open");
+    if (btnMore) btnMore.setAttribute("aria-expanded", "false");
+  }
+
+  function togglePopover(targetPop, triggerBtn) {
+    if (!targetPop) return;
+    const willOpen = !targetPop.classList.contains("open");
+    closeAllPopovers();
+    targetPop.classList.toggle("open", willOpen);
+    if (triggerBtn) triggerBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  }
+
   if (btnAppearance && popover) {
     btnAppearance.addEventListener("click", (e) => {
       e.stopPropagation();
-      const willOpen = !popover.classList.contains("open");
-      popover.classList.toggle("open", willOpen);
-      btnAppearance.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      togglePopover(popover, btnAppearance);
     });
-    document.addEventListener("click", (e) => {
-      if (popover.classList.contains("open") && !popover.contains(e.target) && !btnAppearance.contains(e.target)) {
-        popover.classList.remove("open");
-        btnAppearance.setAttribute("aria-expanded", "false");
-      }
+  }
+  if (btnMore && morePopover) {
+    btnMore.addEventListener("click", (e) => {
+      e.stopPropagation();
+      togglePopover(morePopover, btnMore);
+    });
+  }
+  if (btnMobileTheme && popover) {
+    btnMobileTheme.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      togglePopover(popover, btnMobileTheme);
+    }, true);
+  }
+  if (btnMobileSearchTop) {
+    btnMobileSearchTop.addEventListener("click", () => {
+      const btnSearch = document.getElementById("btn-toggle-pdf-search");
+      if (btnSearch) btnSearch.click();
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (
+      popover && popover.classList.contains("open") &&
+      !popover.contains(e.target) &&
+      (!btnAppearance || !btnAppearance.contains(e.target)) &&
+      (!btnMobileTheme || !btnMobileTheme.contains(e.target))
+    ) {
+      popover.classList.remove("open");
+      if (btnAppearance) btnAppearance.setAttribute("aria-expanded", "false");
+    }
+    if (
+      morePopover && morePopover.classList.contains("open") &&
+      !morePopover.contains(e.target) &&
+      (!btnMore || !btnMore.contains(e.target))
+    ) {
+      morePopover.classList.remove("open");
+      if (btnMore) btnMore.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  // Observa estado aberto do painel Caderno (#annotations-drawer) para impedir corte da #drawing-toolbar
+  const annotationsDrawerEl = document.getElementById("annotations-drawer");
+  if (annotationsDrawerEl) {
+    const syncDrawerBodyClass = () => {
+      const isOpen = annotationsDrawerEl.classList.contains("active") || annotationsDrawerEl.classList.contains("open");
+      body.classList.toggle("is-drawer-open", isOpen);
+    };
+    syncDrawerBodyClass();
+    new MutationObserver(syncDrawerBodyClass).observe(annotationsDrawerEl, {
+      attributes: true,
+      attributeFilter: ["class"],
     });
   }
 
@@ -188,11 +279,15 @@
       e.preventDefault();
       api.undoLastStroke();
     }
-    if (e.key === "Escape" && popover && popover.classList.contains("open")) {
-      popover.classList.remove("open");
-      if (btnAppearance) btnAppearance.setAttribute("aria-expanded", "false");
+    if (e.key === "Escape") {
+      const anyOpen = (popover && popover.classList.contains("open")) ||
+        (morePopover && morePopover.classList.contains("open"));
+      if (anyOpen) {
+        e.stopImmediatePropagation();
+        closeAllPopovers();
+      }
     }
-  });
+  }, true);
 
   // 5. Rodapé mínimo integrado: sincronização contínua de progresso + marcadores clicáveis
   function syncFooterProgress() {
@@ -209,8 +304,12 @@
     }
 
     if (api && api.getFormat() === "epub") {
-      const chap = chapterLabel && chapterLabel.textContent ? chapterLabel.textContent.trim() : "EPUB";
-      if (footerPos) footerPos.textContent = `${chap} · ${pctVal}%`;
+      const rawChap = chapterLabel && chapterLabel.textContent ? chapterLabel.textContent.replace(/^·\s*/, "").trim() : "";
+      const chap = rawChap || "EPUB";
+      const label = `${chap} · ${pctVal}%`;
+      if (footerPos) footerPos.textContent = label;
+      const mobileInd = document.getElementById("btn-mobile-page-indicator");
+      if (mobileInd) mobileInd.textContent = label;
     } else if (api) {
       const cur = api.getCurrentPage() || 1;
       const tot = api.getTotalPages() || 1;
@@ -410,11 +509,19 @@
             const pct = loc && loc.start && typeof loc.start.percentage === "number"
               ? Math.round(loc.start.percentage * 100)
               : null;
-            if (chapterLabel && loc && loc.start && loc.start.href) {
-              chapterLabel.textContent = `· ${loc.start.href.split("/").pop().replace(/\.x?html?$/i, "")}`;
+            const rawHref = loc && loc.start && loc.start.href
+              ? loc.start.href.split("/").pop().replace(/\.x?html?$/i, "")
+              : "";
+            if (chapterLabel && rawHref) {
+              chapterLabel.textContent = `· ${rawHref}`;
             }
             if (pct !== null && footerFill) footerFill.style.width = `${pct}%`;
-            if (pct !== null && footerPos) footerPos.textContent = `EPUB · ${pct}%`;
+            if (pct !== null) {
+              const epubLabel = `${rawHref || "EPUB"} · ${pct}%`;
+              if (footerPos) footerPos.textContent = epubLabel;
+              const mobileInd = document.getElementById("btn-mobile-page-indicator");
+              if (mobileInd) mobileInd.textContent = epubLabel;
+            }
           } catch (_) {}
         });
       }
