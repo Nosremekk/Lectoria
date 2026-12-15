@@ -72,6 +72,30 @@ Salvo exclusivamente fora do repositório em `~/lectoria_curation/batch_01_propo
 
 ---
 
-## 4. Próximo Passo (Gate de Aprovação)
+## 4. Aplicação Auditada do Lote Piloto 1 e Preparação dos Lotes 2, 3 e 4
 
-**Aguardando revisão e aprovação expressa do proprietário sobre o Lote Piloto 1 (`batch_01_proposal.json`) antes de aplicá-lo no staging (`dry_run=False`) ou avançar para os Lotes 2+.**
+### 4.1 Aplicação do Lote Piloto 1 no Staging (`dry_run=False`)
+- **Aplicação:** `18/18` obras aplicadas transacionalmente no staging via `apply_curation_batch_proposals()`, com registro integral em `bibliographic_change_history` (`18` entradas iniciais + `4` overrides autorizados sobre travas legadas de campos corrompidos) e proteção em `manual_lock_fields`.
+- **Auditoria pós-aplicação:**
+  - `PRAGMA integrity_check = ok`, `PRAGMA foreign_key_check = 0` violações.
+  - Preservação integral confirmada: `books = 193`, `reading_progress = 62`, `highlights = 1`, `notes = 22`, `page_drawings = 28`, `bookmarks = 0`.
+  - Redução imediata de obras sem categoria: `89 → 80` (`-9` obras na primeira passada).
+  - Produção (`lectoria` `v1.10.0` em `127.0.0.1:8765` e `lectoria-proxy.service`) 100% intocada e saudável.
+
+### 4.2 Lotes Seguintes Gerados em `dry_run` (fora do Git em `~/lectoria_curation/`)
+- **Lote 2 (`batch_02_proposal.json` — `30` obras, Identidade, Autoria & Séries):**
+  - Remoção de `11` autores-software de diagramação e limpeza de ISBNs lixo gerados por OCR, `4` volumes de gabaritos didáticos com editora/ISBN corrompidos, `3` volumes de série de física, `3` volumes de série filosófica, separação de papel autor × prefaciador/introdutor, normalização de coautores concatenados e vínculo de séries sem fusão de volumes.
+- **Lote 3 (`batch_03_proposal.json` — `59` obras, Classificação Temática):**
+  - Classificação em categoria e subcategoria alinhada à taxonomia de `5` categorias do Lectoria (`confiança 0,96–0,99`), cobrindo `59` obras sem categoria adicionalmente às já classificadas no Lote 2.
+- **Lote 4 (`batch_04_covers_proposal.json` — `31` obras com capa `fallback`):**
+  - Inspeção automatizada via `pdfimages -list -f 1 -l 2` e `pdftotext` (somente leitura):
+    - `19` PDFs com imagem raster real de capa na página 1 (`extract_pdf_page_1`) — aptos para extração direta via Central de Capas.
+    - `1` PDF com imagem grande porém alta densidade textual na pág. 1 (`inspect_pages_1_to_3`).
+    - `3` PDFs com apenas ícones pequenos ou timeout na pág. 1 (`inspect_or_custom_upload`).
+    - `8` PDFs com páginas 1–2 de **texto puro** (`0` imagens) — recomendação de **manter fallback editorial ou upload manual** (`keep_editorial_fallback_or_manual_upload`), evitando transformar páginas de texto em capa.
+
+---
+
+## 5. Próximo Passo (Gate de Aprovação)
+
+**Aguardando revisão e aprovação expressa do proprietário sobre os Lotes 2, 3 e 4 antes de aplicá-los no staging.**
