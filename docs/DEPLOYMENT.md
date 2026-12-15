@@ -156,3 +156,11 @@ Ao posicionar o Lectoria atrás de um proxy reverso HTTPS, garanta:
 
 > [!NOTE]
 > A documentação da topologia particular de acesso privado do proprietário (Caddy dedicado sobre interface Tailscale na VPS) encontra-se separada em [docs/v1.11.0/21-caddy-tailscale-production-migration.md](v1.11.0/21-caddy-tailscale-production-migration.md) e não constitui requisito de instalação do projeto open source.
+
+---
+
+## 9. Migração para `v1.11.0` (`Schema SQLite 13 → 15`) e Rollback
+
+- **Migração automática:** ao iniciar a imagem `v1.11.0`, o Lectoria executa automaticamente as migrações idempotentes `v14` (modelo bibliográfico `works`, `editions`, `authors`, `series`, `publishers`, `libraries`) e `v15` (`bibliographic_change_history`, `cover_history`, `import_jobs`, permissões por fonte), realizando backfill conservador `1:1` que preserva integralmente `books.id`, progresso de leitura, destaques, notas, desenhos, marcadores, Atlas e clubes.
+- **Backup obrigatório pré-upgrade:** antes de atualizar de `v1.10.0` para `v1.11.0`, gere um backup consistente do SQLite (`sqlite3 /path/to/data/lectoria.db ".backup /path/to/pre_v1110.db"`) e uma cópia das capas (`/path/to/data/covers/`).
+- **Procedimento de rollback:** em caso de necessidade de retorno para `v1.10.0`, pare o container, restaure o backup `schema 13` (`lectoria.db`), fixe a imagem anterior por digest/tag (`ghcr.io/nosremekk/lectoria:1.10.0`) e reinicie o serviço. Os arquivos originais de livros (`/app/books:ro`) nunca são modificados pelo upgrade.

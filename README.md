@@ -1,4 +1,4 @@
-# Lectoria — Servidor Pessoal de Livros Digitais, Leitura Colaborativa e Conhecimento Conectado (v1.10.0)
+# Lectoria — Servidor Pessoal de Livros Digitais, Leitura Colaborativa e Conhecimento Conectado (v1.11.0)
 
 O **Lectoria** é um servidor pessoal auto-hospedado (*self-hosted*) para organização, identificação inteligente, automação, clubes de leitura, leitura colaborativa e **gestão pessoal de conhecimento conectado (Atlas)** para documentos PDF e livros digitais EPUB, projetado com foco em sobriedade estética editorial, velocidade e consumo mínimo de recursos de CPU, memória RAM e I/O de disco.
 
@@ -7,6 +7,12 @@ Foi concebido para operar perfeitamente mesmo em hardware modesto — incluindo 
 ---
 
 ## 1. Principais Recursos
+
+- **Biblioteca 2.0, Administração Independente, Upload Web e Leitores Reformulados (v1.11.0 — Schema SQLite v15)**:
+  - **Frontend Modular Zero-Build**: três shells HTML independentes (`library-v2`, `reader`, `admin`) com ES Modules nativos, roteamento History API (`/`, `/libraries`, `/book/:id`, `/me/*`, `/admin/*`), módulos imutáveis `/static/m/<tree_hash>/` e compatibilidade estrita com `CSP enforce`.
+  - **Modelo Bibliográfico Relacional (`Schema v15`)**: `works`, `editions`, `authors`, `series`, `publishers`, `libraries`, curadoria em lote reversível (`dry_run`), proteção contra sobrescrita (`manual_lock_fields`) e preservação integral de `books.id` e anotações.
+  - **Administração, Central de Capas e Upload Web**: painel `/admin/*` em 9 áreas, extração/upload reversível de capas com derivados WebP e upload web em streaming para bibliotecas gerenciadas (preservando bibliotecas externas `:ro`).
+  - **Leitores PDF e EPUB Editoriais**: barra minimalista (≤ 5 ícones SVG finos), atenuação noturna da folha PDF em 3 níveis de contraste sem inverter imagens, Modo Caneta com *palm rejection* e acesso de 1 toque no mobile, Modo Foco compatível com zoom nativo (`visualViewport`), sumário PDF e busca textual EPUB.
 
 - **Otimização de Desempenho, Cache Imutável, Miniaturas e Linearização Opcional (v1.10.0 — Schema SQLite v13)**:
   - **Camada HTTP e Cache**: compressão seletiva GZip (`SelectiveGZipMiddleware`), manifestos SHA-256 com estáticos `immutable`, `ETag`/`If-None-Match` (`304`), `If-Range` RFC 9110 e `Vary: Cookie`.

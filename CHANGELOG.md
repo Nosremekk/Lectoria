@@ -7,6 +7,28 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ---
 
+## [1.11.0] - 2026-12-15
+
+### Biblioteca 2.0, Administração, Leitores e Modelo Bibliográfico (`Schema SQLite v15`)
+- **Nova Arquitetura Frontend Modular (Zero-Build ES Modules)**:
+  - Três shells HTML independentes (`library-v2.html`, `reader.html`, `admin.html`) com roteamento History API (`/`, `/libraries`, `/library/:id`, `/search`, `/book/:id`, `/me/*`, `/admin/*`), paleta escura editorial quente, módulos estáticos servidos com hash imutável `/static/m/<tree_hash>/` e compatibilidade estrita com `CSP enforce`.
+- **Modelo Bibliográfico Relacional (`Schema v13 → v15`)**:
+  - Tabelas `works`, `editions`, `authors`, `work_authors`, `series`, `publishers`, `libraries`, `bibliographic_change_history`, `cover_history` e `import_jobs`, com backfill conservador `1:1` preservando integralmente `books.id`, progresso de leitura, destaques, notas, desenhos, marcadores, Atlas e clubes.
+- **Motor de Identificação Bibliográfica Aprimorado (`metadata_service.py`)**:
+  - Integração com **BrasilAPI** (prioritária para ISBNs brasileiros `978-85`/`978-65`), **Crossref**, **Open Library** e **Google Books** (chave opcional + backoff 24h), blacklist de softwares-autor, latência real medida e proteção de `manual_lock_fields`.
+- **Administração Independente, Qualidade, Capas e Upload Web (`/admin/*`)**:
+  - Painel administrativo dedicado em 9 áreas 100% em português (`admin_bibliographic_service.py`, `import_service.py`, `covers_service.py`), diagnóstico bibliográfico em 12 critérios, edição individual e em lote reversível com `dry_run`, Central de Capas reversível (extração PDF/EPUB, upload e derivados WebP) e upload web em streaming para bibliotecas gerenciadas (mantendo mounts externos `:ro` intocados).
+- **Reformulação Editorial dos Leitores PDF e EPUB (`reader.html`, `static/css/v2/reader.css`, `static/js/v2/reader-enhancements.js`)**:
+  - Barra superior enxuta (`44px`, ≤ 5 ícones SVG finos), popovers consolidados de Aparência e Mais Opções, atenuação noturna da folha PDF com 3 níveis de contraste sem inverter imagens, botão Caneta de 1 toque (desktop e mobile) com barra ancorada, Desfazer (`Ctrl+Z`) e *palm rejection* (`pointerType === 'pen'`), Modo Foco + convivência com pinch-to-zoom nativo (`visualViewport`), rodapé terracota com marcadores clicáveis, sumário PDF (`getOutline()`), busca textual EPUB e teto seguro de DPR (`<= 2`).
+- **Meu Espaço, Atlas e Clubes (`/me/*`)**:
+  - Consolidação de Favoritos, Quero ler, Coleções, Caderno de Estudos (com expansão sob demanda para notas extensas), Comunidade, Atlas (navegação mobile simplificada em faixa única) e Clubes sob `/me/*`.
+
+### Validação de Release (`v1.11.0`)
+- `383/383` testes unitários, API, segurança e migração aprovados; `8/8` suítes E2E Playwright (`13.2`–`13.9`, colaborativo EPUB, CSP/HTTP Security) aprovadas; `2/2` testes Docker reais de integração (`auto-update` e `hardening non-root`) aprovados.
+- Migração `Schema 13 → 15` e ciclo completo de backup/restore validados em cópia isolada do banco real (`PRAGMA integrity_check = ok`, `0` violações de FK, invalidação de sessões no restore).
+
+---
+
 ## [1.10.0] - 2026-11-27
 
 ### Desempenho e Experiência de Leitura
