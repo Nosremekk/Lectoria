@@ -378,13 +378,14 @@ body.reader-body .reader-search-bar {
   z-index: 24;
 }
 
-/* Viewport principal */
+/* Viewport principal (preserva padding lateral do tablet dock em 768-1280px) */
 body.reader-body .reader-viewport {
   flex: 1 1 auto !important;
   min-height: 0 !important;
   height: auto !important;
   background: var(--r-bg-canvas) !important;
-  padding: 16px 16px 24px !important;
+  padding-top: 14px;
+  padding-bottom: 20px;
 }
 
 /* Ajuste (a): Atenuação confortável da folha PDF em Tema Escuro sem inversão destrutiva de imagens */
@@ -531,8 +532,8 @@ body.reader-body.is-viewport-zoomed .tablet-dock-toolbar {
   pointer-events: none;
 }
 
-/* Tablet retrato / Mobile (<= 768px): poda visual rigorosa, zero overflow, zero zoom out */
-@media (max-width: 768px) {
+/* Mobile (<= 767px): poda visual rigorosa, zero overflow, zero zoom out (768px é tablet retrato) */
+@media (max-width: 767px) {
   body.reader-body .reader-center,
   body.reader-body .layer-view-control,
   body.reader-body .view-mode-toggles,
