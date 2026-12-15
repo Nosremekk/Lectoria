@@ -63,7 +63,9 @@ export async function renderAtlasView(main, ctx) {
 
   async function paint() {
     main.innerHTML = "";
-    main.appendChild(createMeSubnav("/me/atlas", ctx.navigate));
+    const subnav = createMeSubnav("/me/atlas", ctx.navigate);
+    subnav.classList.add("v2-atlas-subnav-desktop-only");
+    main.appendChild(subnav);
     main.appendChild(
       createSectionHeader({
         title: "Atlas",
@@ -72,7 +74,7 @@ export async function renderAtlasView(main, ctx) {
     );
 
     const tabs = document.createElement("div");
-    tabs.className = "v2-tab-strip";
+    tabs.className = "v2-tab-strip v2-atlas-tabs";
     tabs.setAttribute("role", "tablist");
     tabs.setAttribute("aria-label", "Seções do Atlas");
     const tabDefs = [

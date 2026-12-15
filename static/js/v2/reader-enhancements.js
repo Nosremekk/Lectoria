@@ -18,6 +18,7 @@
   const morePopover = document.getElementById("reader-more-popover");
   const btnMobileTheme = document.getElementById("btn-reader-theme-mobile");
   const btnMobileSearchTop = document.getElementById("btn-mobile-search-top");
+  const btnMobilePenTop = document.getElementById("btn-mobile-pen-top");
   const themeSeg = document.getElementById("r-theme-seg");
   const btnNightDim = document.getElementById("btn-pdf-night-dim");
   const dimLevelSeg = document.getElementById("r-pdf-dim-level");
@@ -157,6 +158,14 @@
     btnMobileSearchTop.addEventListener("click", () => {
       const btnSearch = document.getElementById("btn-toggle-pdf-search");
       if (btnSearch) btnSearch.click();
+    });
+  }
+  if (btnMobilePenTop) {
+    btnMobilePenTop.addEventListener("click", () => {
+      const btnDraw = document.getElementById("btn-tool-draw");
+      if (btnDraw) btnDraw.click();
+      const api = window.__lectoriaReader;
+      btnMobilePenTop.classList.toggle("active", Boolean(api && api.getTool() === "draw"));
     });
   }
 

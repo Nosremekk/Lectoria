@@ -13,7 +13,7 @@ import {
   createSectionHeader,
   showToast,
 } from "../components/ui.js";
-import { formatBytes } from "./overview-and-sources.js";
+import { formatBytes, pluralPt, translateCoverTypePt, translateStatusPt } from "./overview-and-sources.js";
 
 function readCsrfCookie() {
   const m = document.cookie.match(/(?:^|;\s*)lectoria_csrf=([^;]+)/);
@@ -61,7 +61,7 @@ export async function renderAdminCoversView(main, ctx) {
       main.appendChild(
         createPageHeader({
           title: "Gerenciamento de capas",
-          subtitle: `${res.total || 0} obra(s) exibidas · Originais PDF/EPUB nunca são modificados.`,
+          subtitle: `${pluralPt(res.total || 0, "obra exibida", "obras exibidas")} · Originais PDF/EPUB nunca são modificados.`,
           actions: [
             createButton({
               label: "Regenerar derivados WebP",
@@ -126,7 +126,7 @@ export async function renderAdminCoversView(main, ctx) {
         t.textContent = b.title;
         const meta = document.createElement("div");
         meta.className = "v2-editorial-card-meta";
-        meta.textContent = `Origem: ${b.cover_type} · ${(b.format || "pdf").toUpperCase()}`;
+        meta.textContent = `Origem: ${translateCoverTypePt(b.cover_type)} · ${(b.format || "pdf").toUpperCase()}`;
         info.append(t, meta);
         top.append(img, info);
 
@@ -438,7 +438,7 @@ export async function renderAdminImportsView(main, ctx) {
       }
 
       // Histórico e fila de importações
-      main.appendChild(createSectionHeader({ title: "Relatório e fila de importações", subtitle: `${jobs.length} tarefa(s) recente(s)` }));
+      main.appendChild(createSectionHeader({ title: "Relatório e fila de importações", subtitle: pluralPt(jobs.length, "tarefa recente", "tarefas recentes") }));
       if (jobs.length === 0) {
         main.appendChild(createEmptyState({ title: "Nenhuma importação registrada", description: "Os arquivos enviados aparecerão aqui com seu estado real." }));
       } else {
@@ -453,7 +453,7 @@ export async function renderAdminImportsView(main, ctx) {
           const meta = document.createElement("div");
           meta.className = "v2-editorial-card-meta";
           meta.textContent = [
-            `Estado: ${j.status}`,
+            `Estado: ${translateStatusPt(j.status)}`,
             `${j.progress_percent ?? 0}%`,
             formatBytes(j.filesize || 0),
             j.source_name || null,

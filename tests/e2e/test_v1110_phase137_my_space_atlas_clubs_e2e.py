@@ -249,7 +249,7 @@ def test_phase137_my_space_atlas_clubs_community_e2e(p137_server):
                         tabsH: t ? t.getBoundingClientRect().height : 0,
                     };
                 }""")
-                assert 0 < heights["subnavH"] <= 60, f"Subnav mobile muito alta no Atlas: {heights}"
+                assert heights["subnavH"] == 0, f"Subnav redundante ainda visível no Atlas mobile: {heights}"
                 assert 0 < heights["tabsH"] <= 60, f"Abas mobile muito altas no Atlas: {heights}"
 
         assert console_errors == [], f"Console errors: {console_errors}"

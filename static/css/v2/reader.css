@@ -229,6 +229,10 @@ body.reader-body .layer-view-select {
 body.reader-body.is-epub-mode .page-controls {
   display: none !important;
 }
+body.reader-body:not(.is-epub-mode) .r-epub-only-section {
+  display: none !important;
+}
+
 body.reader-body.is-epub-mode #btn-tool-draw,
 body.reader-body.is-epub-mode #btn-toggle-thumbnails,
 body.reader-body.is-epub-mode .view-mode-toggles,

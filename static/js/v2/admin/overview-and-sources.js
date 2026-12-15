@@ -13,6 +13,94 @@ import {
   showToast,
 } from "../components/ui.js";
 
+export function pluralPt(count, singular, plural) {
+  const n = Number(count || 0);
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+export function translateStatusPt(raw) {
+  const k = String(raw || "").trim().toLowerCase();
+  const map = {
+    disabled: "Desativado",
+    enabled: "Ativo",
+    active: "Ativo",
+    completed: "Concluído",
+    duplicate: "Duplicado",
+    queued: "Na fila",
+    pending: "Pendente",
+    running: "Em andamento",
+    idle: "Ociosa",
+    failed: "Falhou",
+    error: "Erro",
+    healthy: "Disponível",
+    available: "Disponível",
+    degraded: "Degradado",
+    rate_limited: "Limitado (taxa)",
+    unavailable: "Indisponível",
+    on_demand: "Sob demanda",
+    automatic: "Automático",
+  };
+  return map[k] || raw || "Desconhecido";
+}
+
+export function formatProviderName(raw) {
+  const k = String(raw || "").trim().toLowerCase();
+  const map = {
+    brasilapi: "BrasilAPI",
+    crossref: "Crossref",
+    google_books: "Google Books",
+    googlebooks: "Google Books",
+    open_library: "Open Library",
+    openlibrary: "Open Library",
+  };
+  return map[k] || raw || "Provedor";
+}
+
+export function translateCoverTypePt(raw) {
+  const k = String(raw || "").trim().toLowerCase();
+  const map = {
+    extracted: "Extraída",
+    custom: "Personalizada",
+    fallback: "Editorial (fallback)",
+    none: "Ausente",
+  };
+  return map[k] || raw || "Desconhecida";
+}
+
+export function translateReviewTypePt(raw) {
+  const k = String(raw || "").trim().toLowerCase();
+  const map = {
+    volume_separation: "Separação de volume",
+    possible_duplicate: "Possível duplicidade",
+    edition_match: "Associação de edição",
+    translation_match: "Possível tradução",
+    author_merge: "Unificação de autor",
+  };
+  return map[k] || raw || "Revisão bibliográfica";
+}
+
+export function formatAuditActionPt(raw) {
+  const s = String(raw || "").trim();
+  if (s.startsWith("curation_batch:")) return `Curadoria em lote (${s.slice(15)})`;
+  if (s.startsWith("revert:")) return "Reversão bibliográfica";
+  const map = {
+    manual_bibliographic_edit: "Edição bibliográfica individual",
+    batch_bibliographic_edit: "Edição bibliográfica em lote",
+    admin_cover_extract_pdf_page: "Extração de capa (página PDF)",
+    admin_cover_upload: "Upload manual de capa",
+    admin_cover_restore: "Restauração de capa anterior",
+    admin_cover_extract_epub: "Extração de capa embutida (EPUB)",
+    admin_cover_regenerate: "Regeneração de derivados WebP",
+    admin_create_source: "Criação de fonte de biblioteca",
+    admin_update_source: "Atualização de fonte de biblioteca",
+    admin_delete_source: "Remoção de fonte de biblioteca",
+    admin_backup_create: "Criação de backup local",
+    admin_scan_library: "Varredura de acervo",
+    admin_import_upload: "Importação web de arquivo",
+  };
+  return map[s] || s.replace(/_/g, " ");
+}
+
 export function formatBytes(bytes) {
   const n = Number(bytes) || 0;
   if (n < 1024) return `${n} B`;
@@ -92,12 +180,12 @@ export async function renderAdminOverview(main, ctx) {
       createAdminStat("Documentos ativos", lib.total_books || 0, `${lib.pdf_books || 0} PDFs · ${lib.epub_books || 0} EPUBs`, () => ctx.navigate("/admin/catalog")),
       createAdminStat("Tamanho do acervo", formatBytes(stg.books_bytes || 0), `Capas: ${formatBytes(stg.covers_size_bytes || 0)}`, () => ctx.navigate("/admin/diagnostics")),
       createAdminStat("Espaço livre", formatBytes(stg.disk_free_bytes || 0), `Banco: ${formatBytes(stg.db_bytes || 0)}`, () => ctx.navigate("/admin/diagnostics")),
-      createAdminStat("Usuários ativos", usr.active_users || 0, `${usr.active_sessions || 0} sessões`, () => ctx.navigate("/admin/users")),
+      createAdminStat("Usuários ativos", usr.active_users || 0, pluralPt(usr.active_sessions || 0, "sessão", "sessões"), () => ctx.navigate("/admin/users")),
       createAdminStat("Sem classificação", ds.unclassified ?? 0, "Revisar em Qualidade", () => ctx.navigate("/admin/quality")),
       createAdminStat("Capas ausentes", ds.missing_covers ?? 0, "Gerenciar em Capas", () => ctx.navigate("/admin/covers")),
       createAdminStat(
         "Otimização PDF",
-        opt && opt.config ? opt.config.mode : "desativada",
+        opt && opt.config ? translateStatusPt(opt.config.mode) : "Desativado",
         opt && opt.qpdf && opt.qpdf.available ? opt.qpdf.version : "QPDF indisponível",
         () => ctx.navigate("/admin/tasks")
       )
@@ -117,10 +205,10 @@ export async function renderAdminOverview(main, ctx) {
         head.className = "v2-editorial-card-head";
         const t = document.createElement("h3");
         t.className = "v2-editorial-card-title";
-        t.textContent = p.name || p.provider || "Provedor";
+        t.textContent = formatProviderName(p.name || p.provider);
         const b = document.createElement("span");
         b.className = `v2-badge-soft${p.status === "healthy" || p.status === "available" ? " is-accent" : ""}`;
-        b.textContent = p.status || "ativo";
+        b.textContent = translateStatusPt(p.status || "available");
         head.append(t, b);
         const meta = document.createElement("div");
         meta.className = "v2-editorial-card-meta";

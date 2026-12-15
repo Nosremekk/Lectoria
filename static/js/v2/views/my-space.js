@@ -159,7 +159,7 @@ export async function renderMySpaceOverview(main, ctx, user) {
   progSec.appendChild(
     createSectionHeader({
       title: "Leituras em andamento",
-      subtitle: `${(data.in_progress || []).length} obra(s) com progresso registrado`,
+      subtitle: `${(data.in_progress || []).length} ${(data.in_progress || []).length === 1 ? "obra" : "obras"} com progresso registrado`,
     })
   );
   if ((data.in_progress || []).length === 0) {
@@ -228,7 +228,7 @@ export async function renderMySpaceOverview(main, ctx, user) {
   revSec.appendChild(
     createSectionHeader({
       title: "Minhas avaliações e resenhas",
-      subtitle: `${(data.reviews || []).length} registro(s)`,
+      subtitle: `${(data.reviews || []).length} ${(data.reviews || []).length === 1 ? "registro" : "registros"}`,
     })
   );
   if ((data.reviews || []).length === 0) {
@@ -281,7 +281,7 @@ export async function renderMySpaceOverview(main, ctx, user) {
   histSec.appendChild(
     createSectionHeader({
       title: "Histórico recente de leitura",
-      subtitle: `${(data.history || []).length} obra(s) acessada(s)`,
+      subtitle: `${(data.history || []).length} ${(data.history || []).length === 1 ? "obra acessada" : "obras acessadas"}`,
     })
   );
   if ((data.history || []).length === 0) {
@@ -369,7 +369,7 @@ export async function renderPersonalListView(main, ctx, listKind) {
   const items = isFav ? (data.favorites || []) : (data.want_to_read || []);
   main.innerHTML = "";
   main.appendChild(createMeSubnav(path, ctx.navigate));
-  main.appendChild(createSectionHeader({ title, subtitle: `${items.length} obra(s)` }));
+  main.appendChild(createSectionHeader({ title, subtitle: `${items.length} ${items.length === 1 ? "obra" : "obras"}` }));
   main.appendChild(
     renderBookGrid(items, ctx, {
       title: isFav ? "Nenhum favorito ainda" : "Lista Quero ler vazia",
@@ -483,7 +483,7 @@ export async function renderCollectionsView(main, ctx) {
       t.textContent = col.name;
       const badge = document.createElement("span");
       badge.className = "v2-badge-soft";
-      badge.textContent = `${col.book_count ?? 0} livro(s)`;
+      badge.textContent = `${col.book_count ?? 0} ${(col.book_count ?? 0) === 1 ? "livro" : "livros"}`;
       head.append(t, badge);
       card.appendChild(head);
 
@@ -542,7 +542,7 @@ export async function renderCollectionsView(main, ctx) {
         detailWrap.appendChild(
           createSectionHeader({
             title: `Livros em "${det.name || "Coleção"}"`,
-            subtitle: `${books.length} obra(s)`,
+            subtitle: `${books.length} ${books.length === 1 ? "obra" : "obras"}`,
           })
         );
         if (books.length === 0) {
@@ -726,12 +726,29 @@ export async function renderNotebookView(main, ctx) {
           formatDateBr(it.created_at),
         ].filter(Boolean).join(" · ");
 
+        const fullText = String(it.text || "");
         const quote = document.createElement("blockquote");
         quote.className = "v2-notebook-quote";
-        quote.textContent = it.text || "";
+        quote.textContent = fullText;
+
+        let expandBtn = null;
+        if (fullText.length > 260) {
+          quote.classList.add("is-clamped");
+          expandBtn = createButton({
+            label: "Expandir nota",
+            variant: "ghost",
+            size: "sm",
+            onClick: () => {
+              const expanded = !quote.classList.contains("is-clamped");
+              quote.classList.toggle("is-clamped", expanded);
+              expandBtn.textContent = expanded ? "Expandir nota" : "Recolher nota";
+            },
+          });
+        }
 
         const acts = document.createElement("div");
         acts.className = "v2-form-row";
+        if (expandBtn) acts.appendChild(expandBtn);
         acts.appendChild(
           createButton({
             label: "Abrir na página",

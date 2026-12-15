@@ -12,7 +12,7 @@ import {
   createSectionHeader,
   showToast,
 } from "../components/ui.js";
-import { createAdminStat } from "./overview-and-sources.js";
+import { createAdminStat, formatAuditActionPt, pluralPt, translateReviewTypePt } from "./overview-and-sources.js";
 
 const ISSUE_LABELS = {
   unclassified: "Sem classificação",
@@ -105,7 +105,7 @@ export async function renderAdminQualityView(main, ctx) {
 
       // Revisões pendentes de duplicidades / traduções (reversíveis)
       const pending = rev.items || [];
-      main.appendChild(createSectionHeader({ title: "Possíveis duplicidades e associações pendentes", subtitle: `${pending.length} item(ns) aguardando revisão humana` }));
+      main.appendChild(createSectionHeader({ title: "Possíveis duplicidades e associações pendentes", subtitle: `${pluralPt(pending.length, "item", "itens")} aguardando revisão humana` }));
       if (pending.length === 0) {
         main.appendChild(createEmptyState({ title: "Nenhuma duplicidade pendente", description: "Clique em 'Analisar duplicidades' para reavaliar o acervo." }));
       } else {
@@ -119,7 +119,7 @@ export async function renderAdminQualityView(main, ctx) {
           st.textContent = `${item.primary_title || item.primary_book_id} ↔ ${item.secondary_title || item.secondary_book_id || ""}`;
           const meta = document.createElement("div");
           meta.className = "v2-editorial-card-meta";
-          meta.textContent = `Tipo: ${item.review_type} · Confiança: ${item.confidence}`;
+          meta.textContent = `Tipo: ${translateReviewTypePt(item.review_type)} · Confiança: ${item.confidence}`;
           info.append(st, meta);
 
           const btns = document.createElement("div");
@@ -193,7 +193,7 @@ export async function renderAdminCatalogView(main, ctx) {
       main.appendChild(
         createPageHeader({
           title: "Catálogo bibliográfico",
-          subtitle: `${catRes.total || 0} obra(s) encontradas${issue ? ` · Filtro: ${ISSUE_LABELS[issue] || issue}` : ""}`,
+          subtitle: `${pluralPt(catRes.total || 0, "obra encontrada", "obras encontradas")}${issue ? ` · Filtro: ${ISSUE_LABELS[issue] || issue}` : ""}`,
         })
       );
 
@@ -407,7 +407,7 @@ export async function renderAdminCatalogView(main, ctx) {
                 method: "POST",
                 body: { book_ids: Array.from(selectedIds), changes: ch, dry_run: true },
               });
-              previewBox.textContent = `Prévia pronta: ${res.affected_count} obra(s) serão atualizadas com histórico reversível.`;
+              previewBox.textContent = `Prévia pronta: ${pluralPt(res.affected_count, "obra será atualizada", "obras serão atualizadas")} com histórico reversível.`;
             },
           }),
           createButton({
@@ -433,7 +433,7 @@ export async function renderAdminCatalogView(main, ctx) {
               method: "POST",
               body: { book_ids: Array.from(selectedIds), changes: ch, dry_run: false },
             });
-            showToast(`Lote aplicado em ${res.affected_count} obra(s)`);
+            showToast(`Lote aplicado em ${pluralPt(res.affected_count, "obra", "obras")}`);
             selectedIds.clear();
             paint();
           } catch (err) {
@@ -510,7 +510,7 @@ export async function renderAdminCatalogView(main, ctx) {
           const row = document.createElement("div");
           row.className = "v2-file-row";
           const info = document.createElement("div");
-          info.textContent = `${h.current_title || h.book_id} · ${h.action} (${h.admin_username || "admin"})`;
+          info.textContent = `${h.current_title || h.book_id} · ${formatAuditActionPt(h.action)} (${h.admin_username || "admin"})`;
           row.appendChild(info);
           if (!h.is_reverted) {
             row.appendChild(

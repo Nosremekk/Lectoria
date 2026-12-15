@@ -378,9 +378,9 @@ def test_v180_epub_collaborative_two_users_e2e(epub_collab_server):
             page_b.click("#btn-close-note-popover")
 
             # --- 10 & 19. Navegação por CFI pelo Caderno de Estudos ---
-            # Bob avança para o Capítulo 2 via TOC (consolidado no popover de Aparência na Fase 13.9)
-            page_b.click("#btn-reader-appearance")
-            page_b.wait_for_selector("#reader-appearance-popover.open", timeout=5000)
+            # Bob avança para o Capítulo 2 via TOC (consolidado no popover Mais Opções na Fase 13.11)
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.click("#btn-epub-toc")
             page_b.wait_for_selector("#toc-drawer.active", timeout=5000)
             page_b.locator("#toc-list .toc-item-link", has_text="Capítulo 2").click()
@@ -416,7 +416,7 @@ def test_v180_epub_collaborative_two_users_e2e(epub_collab_server):
             page_b.click("#btn-epub-font-larger")
             page_b.click("#btn-epub-line-height")
             page_b.click("#btn-epub-margin")
-            page_b.click("#btn-epub-theme-sepia")
+            page_b.click('[data-reader-theme-opt="sepia"]')
             page_b.keyboard.press("Escape")
             page_b.wait_for_timeout(500)
             assert page_b.get_attribute("html", "data-theme") == "sepia"

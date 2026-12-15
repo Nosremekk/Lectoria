@@ -50,6 +50,9 @@
     <!-- Ações Compactas do Cabeçalho para Dispositivos Móveis -->
     <div class="reader-mobile-header-actions">
       <span id="mobile-save-indicator" class="save-indicator">Salvo</span>
+      <button id="btn-mobile-pen-top" class="btn btn-icon btn-mobile-icon r-pdf-only-section" type="button" title="Modo Estudo / Caneta" aria-label="Modo Caneta">
+        <svg class="r-ic" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+      </button>
       <button id="btn-mobile-search-top" class="btn btn-icon btn-mobile-icon" type="button" title="Buscar no documento" aria-label="Buscar">
         <svg class="r-ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       </button>
@@ -933,12 +936,8 @@
           <button id="btn-epub-margin" class="r-pop-action-btn" title="Margens laterais">M:N</button>
         </div>
       </div>
-      <div class="r-pop-row">
-        <span>Sumário / Sépia</span>
-        <div class="r-inline-group">
-          <button id="btn-epub-toc" class="r-pop-action-btn" title="Índice de Capítulos (TOC)">Sumário</button>
-          <button id="btn-epub-theme-sepia" class="r-pop-action-btn" title="Tema Sépia">Sépia</button>
-        </div>
+      <div class="r-pop-row" style="display: none;">
+        <button id="btn-epub-theme-sepia" class="r-pop-action-btn" title="Tema Sépia">Sépia</button>
       </div>
     </div>
 
@@ -998,6 +997,7 @@
 
     <div class="r-more-actions-grid">
       <button id="btn-toggle-bookmark" class="r-pop-action-btn" title="Marcador rápido (k)" aria-pressed="false">Marcador</button>
+      <button id="btn-epub-toc" class="r-pop-action-btn r-epub-only-section" title="Índice de Capítulos (TOC)">Sumário EPUB</button>
       <button id="btn-pdf-outline" class="r-pop-action-btn" title="Sumário do PDF" style="display: none;">Sumário PDF</button>
       <button id="btn-toggle-thumbnails" class="r-pop-action-btn r-pdf-only-section" title="Miniaturas (m)">Miniaturas</button>
       <button id="btn-reader-theme" class="r-pop-action-btn" title="Alternar tema">Tema</button>

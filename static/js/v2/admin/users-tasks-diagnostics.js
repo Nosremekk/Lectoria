@@ -12,7 +12,7 @@ import {
   createSectionHeader,
   showToast,
 } from "../components/ui.js";
-import { createAdminStat, formatBytes } from "./overview-and-sources.js";
+import { createAdminStat, formatAuditActionPt, formatBytes, pluralPt, translateStatusPt } from "./overview-and-sources.js";
 
 // =========================================================================
 // 1. Tarefas e Processamento (`/admin/tasks`)
@@ -53,8 +53,8 @@ export async function renderAdminTasksView(main, ctx) {
       const grid = document.createElement("div");
       grid.className = "v2-me-stats-grid";
       grid.append(
-        createAdminStat("Fila de metadados", qStatus.state || (qStatus.running ? "executando" : "ociosa"), `Pendentes: ${qStatus.pending ?? 0} · Concluídos: ${qStatus.completed ?? 0}`),
-        createAdminStat("Otimização PDF", (opt.config && opt.config.mode) || "off", (opt.qpdf && opt.qpdf.available) ? opt.qpdf.version : "QPDF indisponível"),
+        createAdminStat("Fila de metadados", translateStatusPt(qStatus.state || (qStatus.running ? "running" : "idle")), `Pendentes: ${qStatus.pending ?? 0} · Concluídos: ${qStatus.completed ?? 0}`),
+        createAdminStat("Otimização PDF", translateStatusPt((opt.config && opt.config.mode) || "disabled"), (opt.qpdf && opt.qpdf.available) ? opt.qpdf.version : "QPDF indisponível"),
         createAdminStat("Importações web", (jobsRes.jobs || []).length, "Últimas 15 tarefas", () => ctx.navigate("/admin/imports"))
       );
       main.appendChild(grid);
@@ -127,7 +127,7 @@ export async function renderAdminUsersView(main, ctx) {
       main.appendChild(
         createPageHeader({
           title: "Usuários e permissões",
-          subtitle: `${users.length} conta(s) cadastrada(s) · Controle granular de leitura e upload por fonte.`,
+          subtitle: `${pluralPt(users.length, "conta cadastrada", "contas cadastradas")} · Controle granular de leitura e upload por fonte.`,
         })
       );
 
@@ -315,13 +315,13 @@ export async function renderAdminDiagnosticsView(main, ctx) {
         createAdminStat("Capas e miniaturas", formatBytes(stg.covers_size_bytes || 0)),
         createAdminStat("Importados web", formatBytes(stg.imports_size_bytes || 0)),
         createAdminStat("Banco SQLite", formatBytes(stg.db_bytes || 0)),
-        createAdminStat("Backups locais", formatBytes(stg.backups_size_bytes || 0), `${backups.length} arquivo(s)`),
+        createAdminStat("Backups locais", formatBytes(stg.backups_size_bytes || 0), pluralPt(backups.length, "arquivo", "arquivos")),
         createAdminStat("Espaço livre", formatBytes(stg.disk_free_bytes || 0))
       );
       main.appendChild(grid);
 
       // Backups
-      main.appendChild(createSectionHeader({ title: "Backups locais", subtitle: `${backups.length} snapshot(s)` }));
+      main.appendChild(createSectionHeader({ title: "Backups locais", subtitle: pluralPt(backups.length, "snapshot", "snapshots") }));
       if (backups.length === 0) {
         main.appendChild(createEmptyState({ title: "Nenhum backup local", description: "Clique em 'Criar backup agora' para gerar um snapshot consistente." }));
       } else {
@@ -344,15 +344,16 @@ export async function renderAdminDiagnosticsView(main, ctx) {
       // Logs de auditoria
       const lSec = document.createElement("section");
       lSec.className = "v2-section";
-      lSec.appendChild(createSectionHeader({ title: "Trilha de auditoria administrativa", subtitle: `${logs.length} evento(s) recente(s)` }));
+      lSec.appendChild(createSectionHeader({ title: "Trilha de auditoria administrativa", subtitle: pluralPt(logs.length, "evento recente", "eventos recentes") }));
       for (const lg of logs) {
         const row = document.createElement("div");
         row.className = "v2-file-row";
         const left = document.createElement("div");
-        left.textContent = `${lg.action} — ${lg.username || `uid:${lg.user_id || "?"}`}`;
+        left.className = "v2-file-row-info";
+        left.textContent = `${formatAuditActionPt(lg.action)} — ${lg.username || `uid:${lg.user_id || "?"}`}`;
         const right = document.createElement("span");
         right.className = "v2-editorial-card-meta";
-        right.textContent = String(lg.created_at || "").slice(0, 19);
+        right.textContent = String(lg.created_at || "").replace("T", " ").slice(0, 19);
         row.append(left, right);
         lSec.appendChild(row);
       }

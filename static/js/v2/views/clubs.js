@@ -249,7 +249,7 @@ export async function renderClubsListView(main, ctx) {
       const meta = document.createElement("div");
       meta.className = "v2-editorial-card-meta";
       meta.textContent = [
-        `${c.member_count ?? 0} membro(s)`,
+        `${c.member_count ?? 0} ${(c.member_count ?? 0) === 1 ? "membro" : "membros"}`,
         roleKey ? `Seu papel: ${ROLE_PT[roleKey] || roleKey}` : "Não membro",
       ].join(" · ");
 
