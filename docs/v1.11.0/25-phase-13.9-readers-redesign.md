@@ -63,15 +63,27 @@ Ao acionar `POST /api/admin/optimization/books/ab430d2d-ac6f-4516-9cdc-ef10cdd90
 
 ## 4. Evidências Visuais Reais em Staging (`~/lectoria_screenshots/p139_readers/`)
 
-Todos os **8 screenshots reais** no staging foram capturados com **`overflow = false`** e validados visualmente:
-1. `01_pdf_dark_dim_desktop_1366.png` — *As Leis* (Desktop `1366×900`, Tema Escuro com atenuação noturna da folha + rodapé integrado).
-2. `02_pdf_dark_pen_drawer_desktop_1366.png` — *Realismo Capitalista* (Desktop `1366×900`, Modo Caneta ancorado + Caderno de Estudos aberto).
-3. `03_pdf_sepia_tablet_landscape_1024.png` — *Eletrônica Vol. 2* (Tablet Paisagem `1024×768`, Tema Sépia + barra de Caneta + dock sem sobreposição).
-4. `04_pdf_light_tablet_portrait_768.png` — *As Leis* (Tablet Retrato `768×1024`, Tema Claro).
-5. `05_pdf_dark_mobile_390.png` — *As Leis* (Mobile `390×844`, Tema Escuro com folha atenuada, zero overflow).
-6. `06_epub_sepia_desktop_1366.png` — *A peste* (Desktop `1366×900`, EPUB em Sépia + Popover de Aparência, sem `Pág. [1] / %`).
-7. `07_epub_dark_tablet_portrait_768.png` — *A peste* (Tablet Retrato `768×1024`, Tema Escuro).
-8. `08_epub_light_mobile_390.png` — *A peste* (Mobile `390×844`, Tema Claro).
+### 4.1 Polimento Visual Cirúrgico (pós-revisão do proprietário — commit `c78dd97`)
+Após revisão dos primeiros screenshots reais, foram aplicados os ajustes cirúrgicos para alinhar 100% o leitor ativo ao protótipo minimalista aprovado, preservando todos os IDs funcionais no DOM:
+- **Poda real da barra superior (`44px`, Desktop e Tablet):** restam visíveis apenas Voltar (`←`), título com largura mínima garantida (`min-width: 120px`, sem colapsar para `A..` em `768px`/`1024px`), subtítulo discreto de capítulo/seção e no máximo **5 botões SVG finos** à direita no PDF (`Caneta`, `Buscar`, `Painel`, `Aparência Aa`, `Mais ⋮`) e **4 no EPUB**.
+- **Consolidação dos popovers (`z-index: 260`, acima do Caderno):**
+  - `#reader-appearance-popover`: Tema (`Claro`/`Sépia`/`Escuro`), Modo Foco, alternador de Atenuação Noturna + **3 presets de contraste noturno (`Suave` / `Médio` / `Alto`)** no PDF para scans escuros, e controles tipográficos (`A-`, `100%`, `A+`, `F`, `1.65`, `M:N`, `Sumário`, `Sépia`) no EPUB.
+  - `#reader-more-popover`: navegação de página PDF, zoom (`-`, `Largura`, `Página`, `+`), exibição (`Página`/`Contínuo`), interação (`Ler`/`Destacar`), filtro de camadas (`Minhas + Públicas`), Marcador, Sumário PDF, Miniaturas, Tema, Baixar e Atalhos.
+- **Eliminação da duplicação no Tablet (`768px` e `1024px`):** `#tablet-dock-toolbar` mantém apenas alternância de lado, navegação rápida de página (`< N >`) e modos PDF (`Ler`/`Destacar`/`Desenhar`), ocultando os controles repetidos de tema, Caderno e tipografia EPUB.
+- **Barra de desenho (`#drawing-toolbar`) sem corte:** `MutationObserver` sobre `#annotations-drawer` (`.active`/`.open`) aplica `body.is-drawer-open`, reservando `padding-right: 368px` no desktop (`>= 1024px`) para que `Privado` e `Fechar (×)` permaneçam 100% visíveis ao lado do Caderno aberto.
+- **Rodapé mobile EPUB (`390px`):** `#btn-mobile-page-indicator` exibe o indicador real de capítulo/seção e percentual (ex.: `titlepage · 1%`) no lugar do legado `1 / 100`, com atalho direto de Busca (`#btn-mobile-search-top`) e Aparência (`#btn-reader-theme-mobile`) no cabeçalho mobile.
+- **Validação E2E 100% aprovada (`15/15`):** `test_v1110_phase139_readers_redesign_e2e.py` (incluindo novas asserções de regressão visual), `test_v180_pdf_collaborative_e2e.py`, `test_v180_epub_collaborative_e2e.py`, `test_v180_study_notebook_bookmarks_e2e.py`, `test_v170_reader_shared_quotes.py`, `test_v190_pdf_knowledge.py`, `test_v190_epub_knowledge.py` e `test_responsive_layouts_and_dock_ergonomics` (`8/8`).
+
+### 4.2 Screenshots Reais Recapturados no Staging (`~/lectoria_screenshots/p139_readers/`)
+Todos os **8 screenshots reais** no staging foram recapturados após o polimento (`checkpoint pre_p139_polish.db`, `overflow = false`) e auditados visualmente:
+1. `01_pdf_light_desktop_1366.png` — *As Leis* (Desktop `1366×900`, Tema Claro, barra superior podada com 5 ícones SVG + rodapé terracota integrado).
+2. `02_pdf_dark_pen_drawer_desktop_1366.png` — *Realismo Capitalista* (Desktop `1366×900`, Tema Escuro com contraste noturno `Alto`, Modo Caneta completo sem corte ao lado do Caderno de Estudos aberto).
+3. `03_pdf_sepia_tablet_1024.png` — *As Leis* (Tablet Paisagem `1024×768`, Tema Sépia, título íntegro e dock compacto sem controles duplicados).
+4. `04_pdf_dark_tablet_768.png` — *Realismo Capitalista* (Tablet Retrato `768×1024`, Tema Escuro com contraste noturno `Médio`, título legível e dock compacto).
+5. `05_pdf_mobile_390.png` — *As Leis* (Mobile `390×844`, zero overflow).
+6. `06_epub_sepia_popover_desktop_1366.png` — *A peste* (Desktop `1366×900`, EPUB em Sépia com 4 ícones no topo + Popover de Aparência aberto exibindo toda a tipografia EPUB).
+7. `07_epub_dark_tablet_768.png` — *A peste* (Tablet Retrato `768×1024`, Tema Escuro, título íntegro e dock mínimo `⇄ EPUB < 1% >`).
+8. `08_epub_mobile_390.png` — *A peste* (Mobile `390×844`, rodapé exibindo capítulo e percentual reais sem `1 / 100`, busca e `Aa` no cabeçalho).
 
 ---
 
