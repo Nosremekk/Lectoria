@@ -1,0 +1,103 @@
+:root {
+  --bg-app: #141311;
+  --bg-surface: #1c1a17;
+  --bg-elevated: #25221e;
+  --border-subtle: rgba(234, 229, 220, 0.10);
+  --border-strong: rgba(234, 229, 220, 0.22);
+  --text-primary: #eae5dc;
+  --text-secondary: #b8b0a2;
+  --text-muted: #8a8275;
+  --accent: #c45d3b;
+  --accent-soft: rgba(196, 93, 59, 0.16);
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --paper-bg: #f6f3ec;
+  --paper-ink: #1e1c19;
+  --paper-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+}
+
+[data-reader-theme="light"] {
+  --bg-app: #ece8df;
+  --bg-surface: #f7f4ed;
+  --bg-elevated: #ffffff;
+  --border-subtle: rgba(28, 27, 24, 0.10);
+  --border-strong: rgba(28, 27, 24, 0.22);
+  --text-primary: #1c1b18;
+  --text-secondary: #534e45;
+  --text-muted: #7a7368;
+  --paper-bg: #fbf9f4;
+  --paper-ink: #1c1b18;
+  --paper-shadow: 0 12px 32px rgba(28, 27, 24, 0.12);
+}
+
+[data-reader-theme="sepia"] {
+  --bg-app: #e7dcc8;
+  --bg-surface: #f2e8d5;
+  --bg-elevated: #f8f1e2;
+  --border-subtle: rgba(68, 52, 32, 0.14);
+  --border-strong: rgba(68, 52, 32, 0.28);
+  --text-primary: #3b2f1e;
+  --text-secondary: #68553d;
+  --text-muted: #8a7459;
+  --paper-bg: #f4ead6;
+  --paper-ink: #342818;
+  --paper-shadow: 0 12px 32px rgba(68, 52, 32, 0.15);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; font-family: var(--font-sans); background: var(--bg-app); color: var(--text-primary); overflow: hidden; }
+button { font: inherit; color: inherit; background: transparent; border: none; cursor: pointer; }
+.btn-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border-radius: 8px; font-size: 13px; color: var(--text-secondary);
+  border: 1px solid transparent; transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.btn-chip:hover { background: var(--bg-elevated); color: var(--text-primary); }
+.btn-chip.active { background: var(--accent-soft); color: var(--text-primary); border-color: rgba(196, 93, 59, 0.45); }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 8px; color: var(--text-secondary);
+  transition: background 0.15s, color 0.15s;
+}
+.icon-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+.icon-btn.active { background: var(--accent-soft); color: var(--accent); }
+.badge-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px;
+  border-radius: 999px; font-size: 11px; font-weight: 500;
+  background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary);
+}
+.hl-yellow { background: rgba(250, 204, 21, 0.34); border-radius: 3px; padding: 0 2px; }
+.hl-green { background: rgba(52, 211, 153, 0.28); border-radius: 3px; padding: 0 2px; }
+.page-sheet {
+  background: var(--paper-bg); color: var(--paper-ink);
+  box-shadow: var(--paper-shadow); border-radius: 4px;
+  font-family: var(--font-serif); line-height: 1.72; position: relative;
+}
+[data-reader-theme="dark"] .page-sheet.is-pdf-warm {
+  background: #ebe5d9; color: #1b1916;
+}
+[data-reader-theme="sepia"] .page-sheet.is-pdf-warm {
+  background: #f3e8d2; color: #2b2216;
+}
+.page-sheet h2 { font-size: 1.38rem; font-weight: 600; margin-bottom: 14px; letter-spacing: -0.01em; }
+.page-sheet p { font-size: 1.02rem; margin-bottom: 14px; text-align: justify; }
+.page-sheet .page-folio {
+  position: absolute; bottom: 18px; left: 0; right: 0; text-align: center;
+  font-family: var(--font-mono); font-size: 11px; opacity: 0.55;
+}
+.mock-diagram {
+  margin: 14px 0; padding: 14px; border-radius: 6px;
+  background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.14);
+  color: #1f2937; font-family: var(--font-sans); font-size: 12px;
+}
+.mock-diagram-caption { margin-top: 6px; font-size: 11px; color: #4b5563; font-style: italic; }
+.svg-ink-overlay {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+}
+.note-pin {
+  position: absolute; right: 14px; top: 150px; width: 24px; height: 24px;
+  border-radius: 50%; background: var(--accent); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}

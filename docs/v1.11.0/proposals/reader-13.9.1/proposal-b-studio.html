@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-reader-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proposta B — Estúdio de Estudo e Anotação Tablet-First (Fase 13.9.1)</title>
+  <link rel="stylesheet" href="proposals-base.css">
+  <style>
+    .shell-b { display: grid; grid-template-rows: 48px 1fr; height: 100vh; }
+    .topbar-b {
+      padding: 0 14px; display: flex; align-items: center; justify-content: space-between;
+      background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); gap: 10px;
+    }
+    .topbar-b-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .nav-pill-b {
+      display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px;
+      border-radius: 8px; background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+      font-family: var(--font-mono); font-size: 12px;
+    }
+    .body-b { display: grid; grid-template-columns: 52px minmax(0, 1fr) 310px; min-height: 0; }
+    .tool-rail-b {
+      background: var(--bg-surface); border-right: 1px solid var(--border-subtle);
+      display: flex; flex-direction: column; align-items: center; padding: 12px 6px; gap: 8px;
+    }
+    .rail-sep { width: 24px; height: 1px; background: var(--border-subtle); margin: 4px 0; }
+    .swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; }
+    .swatch.active { border-color: var(--text-primary); }
+    .stage-b { overflow-y: auto; display: flex; justify-content: center; padding: 24px 20px 48px; }
+    .sheet-b { width: min(680px, 100%); min-height: 760px; padding: 42px 48px 56px; }
+    .studio-panel-b {
+      background: var(--bg-surface); border-left: 1px solid var(--border-subtle);
+      display: flex; flex-direction: column; padding: 14px; gap: 12px; overflow-y: auto;
+    }
+    .panel-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--bg-app); padding: 3px; border-radius: 8px; }
+    .panel-tabs button { padding: 6px; font-size: 12px; border-radius: 6px; color: var(--text-muted); }
+    .panel-tabs button.active { background: var(--bg-elevated); color: var(--text-primary); font-weight: 500; }
+    .note-item { padding: 10px; border-radius: 8px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); font-size: 12.5px; line-height: 1.45; }
+    .palm-badge { font-size: 11px; color: #34d399; background: rgba(52, 211, 153, 0.12); padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(52, 211, 153, 0.25); }
+    .mobile-bar-b { display: none; }
+    @media (max-width: 1020px) {
+      .body-b { grid-template-columns: 52px minmax(0, 1fr); }
+      .studio-panel-b { display: none; }
+    }
+    @media (max-width: 520px) {
+      .body-b { grid-template-columns: 1fr; }
+      .tool-rail-b, .palm-badge, .hide-xs { display: none; }
+      .stage-b { padding: 12px 10px 68px; }
+      .sheet-b { padding: 20px 18px 40px; min-height: 560px; }
+      .mobile-bar-b {
+        display: flex; align-items: center; justify-content: space-around; height: 54px;
+        position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg-surface);
+        border-top: 1px solid var(--border-subtle); font-size: 11.5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell-b">
+    <header class="topbar-b">
+      <div class="topbar-b-group">
+        <button class="icon-btn" aria-label="Voltar">&larr;</button>
+        <strong style="font-family:var(--font-serif);font-size:14.5px;white-space:nowrap;">Eletrônica Vol. 2</strong>
+        <span class="palm-badge">Caneta · Palm Rejection</span>
+      </div>
+      <div class="nav-pill-b">
+        <button>&lsaquo;</button>
+        <span>Pág. 128 / 500</span>
+        <button>&rsaquo;</button>
+      </div>
+      <div class="topbar-b-group">
+        <button class="btn-chip hide-xs">Largura</button>
+        <button class="btn-chip hide-xs">Sépia</button>
+        <button class="icon-btn" title="Buscar">&#128269;</button>
+        <button class="icon-btn active" title="Caderno">&#9776;</button>
+      </div>
+    </header>
+
+    <div class="body-b">
+      <aside class="tool-rail-b" aria-label="Ferramentas de estudo">
+        <button class="icon-btn" title="Modo Leitura">&#128065;</button>
+        <button class="icon-btn" title="Marca-texto">&#9998;</button>
+        <button class="icon-btn active" title="Caneta vetorial">&#10002;</button>
+        <button class="icon-btn" title="Borracha">&#9003;</button>
+        <button class="icon-btn" title="Nota na página">&#128221;</button>
+        <div class="rail-sep"></div>
+        <button class="swatch active" style="background:#3d7cf4;" title="Azul"></button>
+        <button class="swatch" style="background:#c45d3b;" title="Terracota"></button>
+        <button class="swatch" style="background:#34d399;" title="Verde"></button>
+        <div class="rail-sep"></div>
+        <button class="icon-btn" title="Trocar lado do trilho (Esquerda/Direita)">&#8644;</button>
+      </aside>
+
+      <main class="stage-b">
+        <article class="page-sheet is-pdf-warm sheet-b">
+          <span class="note-pin">2</span>
+          <svg class="svg-ink-overlay" viewBox="0 0 1000 1100" preserveAspectRatio="none">
+            <path d="M 105 245 Q 340 238 615 246" stroke="#3d7cf4" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.78"/>
+            <rect x="92" y="340" width="816" height="145" rx="10" stroke="#c45d3b" stroke-width="3" fill="none" stroke-dasharray="8 6" opacity="0.7"/>
+          </svg>
+          <h2>Capítulo 6 — Amplificadores Operacionais e Realimentação</h2>
+          <p>Em circuitos com realimentação negativa, <span class="hl-green">o ganho em malha fechada depende prioritariamente da rede resistiva externa</span>, conferindo estabilidade térmica e linearidade previsível em toda a faixa útil.</p>
+          <div class="mock-diagram">
+            <strong>Circuito 6.4 — Amplificador Inversor Ideal</strong>
+            <div style="margin-top:8px;padding:10px;background:#f8fafc;border-radius:4px;font-family:var(--font-mono);font-size:12px;">
+              Vout / Vin = - (Rf / Rin) &nbsp;|&nbsp; Zin ≈ Rin &nbsp;|&nbsp; Terra virtual em V-
+            </div>
+            <div class="mock-diagram-caption">Proposta B · Trilho lateral (destro/canhoto) + Split-view de Caderno e Atlas</div>
+          </div>
+          <p>O trilho lateral de 52 px permite alternar caneta, borracha e cores com um único toque do polegar em tablets, mantendo a barra superior limpa e reservando espaço dedicado para o Caderno de Estudos em telas largas.</p>
+          <div class="page-folio">128</div>
+        </article>
+      </main>
+
+      <aside class="studio-panel-b">
+        <div class="panel-tabs">
+          <button class="active">Caderno</button>
+          <button>Sumário</button>
+          <button>Atlas</button>
+        </div>
+        <div class="note-item">
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Pág. 128 · Nota · Privada</div>
+          Revisar dedução do terra virtual para entrada diferencial; conectar ao conceito <strong>Realimentação Negativa</strong> no Atlas.
+        </div>
+        <div class="note-item">
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Pág. 128 · Destaque · Privado</div>
+          "o ganho em malha fechada depende prioritariamente da rede resistiva externa"
+        </div>
+        <div class="note-item">
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Pág. 128 · Camada de desenho</div>
+          2 traços vetoriais · Visibilidade: Privado · Compatível com formato v1.8.0.
+        </div>
+      </aside>
+    </div>
+
+    <nav class="mobile-bar-b">
+      <button>Ler</button>
+      <button style="color:var(--accent);font-weight:600;">Caneta</button>
+      <button>Caderno (3)</button>
+      <button>Sumário</button>
+      <button>Mais</button>
+    </nav>
+  </div>
+</body>
+</html>

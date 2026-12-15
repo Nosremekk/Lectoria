@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-reader-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proposta A — Editorial Imersiva Minimalista (Fase 13.9.1)</title>
+  <link rel="stylesheet" href="proposals-base.css">
+  <style>
+    .shell-a { display: flex; flex-direction: column; height: 100vh; position: relative; }
+    .topbar-a {
+      height: 46px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
+      background: rgba(20, 19, 17, 0.90); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-subtle); z-index: 20;
+    }
+    [data-reader-theme="light"] .topbar-a { background: rgba(247, 244, 237, 0.92); }
+    [data-reader-theme="sepia"] .topbar-a { background: rgba(242, 232, 213, 0.92); }
+    .topbar-a-left, .topbar-a-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .book-crumb { font-family: var(--font-serif); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+    .book-chapter { font-size: 12px; color: var(--text-muted); margin-left: 8px; }
+    .stage-a {
+      flex: 1; overflow-y: auto; display: flex; justify-content: center; align-items: flex-start;
+      padding: 28px 24px 72px; position: relative;
+    }
+    .sheet-a { width: min(720px, 100%); min-height: 780px; padding: 48px 56px 64px; }
+    .footer-a {
+      height: 36px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+      border-top: 1px solid var(--border-subtle); background: var(--bg-surface); font-size: 12px; color: var(--text-muted);
+    }
+    .progress-hairline { position: fixed; bottom: 36px; left: 0; right: 0; height: 2px; background: var(--border-subtle); }
+    .progress-hairline > div { width: 31%; height: 100%; background: var(--accent); }
+    .fab-annotate {
+      position: fixed; right: 24px; bottom: 54px; display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px; border-radius: 999px; background: var(--bg-surface);
+      border: 1px solid var(--border-strong); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+      font-size: 13px; color: var(--text-primary); z-index: 15;
+    }
+    .fab-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+    .drawer-a {
+      position: fixed; top: 46px; right: 0; bottom: 36px; width: 320px;
+      background: var(--bg-surface); border-left: 1px solid var(--border-subtle);
+      padding: 18px; display: none; flex-direction: column; gap: 14px; z-index: 25;
+      box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
+    }
+    .drawer-a.open { display: flex; }
+    .note-card {
+      padding: 10px 12px; border-radius: 8px; background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle); font-size: 12.5px; line-height: 1.45;
+    }
+    .mobile-bar-a { display: none; }
+    @media (max-width: 768px) {
+      .book-chapter { display: none; }
+      .sheet-a { padding: 28px 26px 56px; min-height: 640px; }
+    }
+    @media (max-width: 520px) {
+      .topbar-a-right .hide-xs { display: none; }
+      .footer-a, .fab-annotate, .progress-hairline { display: none; }
+      .stage-a { padding: 14px 10px 72px; }
+      .sheet-a { padding: 22px 18px 44px; min-height: 580px; }
+      .sheet-a p { font-size: 0.94rem; }
+      .mobile-bar-a {
+        display: grid; grid-template-columns: repeat(4, 1fr); height: 54px;
+        background: var(--bg-surface); border-top: 1px solid var(--border-subtle);
+        position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+      }
+      .mobile-bar-a button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--text-secondary); }
+      .mobile-bar-a button.active { color: var(--accent); }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell-a">
+    <header class="topbar-a">
+      <div class="topbar-a-left">
+        <button class="icon-btn" title="Voltar à obra" aria-label="Voltar">&larr;</button>
+        <span class="book-crumb">As Leis</span>
+        <span class="book-chapter">Livro IV · A constituição da cidade</span>
+      </div>
+      <div class="topbar-a-right">
+        <button class="btn-chip hide-xs" id="btn-theme">Tema: Escuro</button>
+        <button class="btn-chip hide-xs" id="btn-toc">Sumário</button>
+        <button class="btn-chip" id="btn-notebook">Caderno (3)</button>
+        <button class="icon-btn" title="Buscar" aria-label="Buscar">&#128269;</button>
+        <button class="icon-btn" title="Mais opções" aria-label="Mais">&#8943;</button>
+      </div>
+    </header>
+
+    <main class="stage-a">
+      <article class="page-sheet is-pdf-warm sheet-a">
+        <span class="note-pin" title="Nota na margem">1</span>
+        <svg class="svg-ink-overlay" viewBox="0 0 1000 1100" preserveAspectRatio="none">
+          <path d="M 110 278 Q 280 272 470 280" stroke="#c45d3b" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0.72"/>
+        </svg>
+        <h2>Livro IV — Da fundação e da medida das leis</h2>
+        <p>Quando se examina a estabilidade de uma comunidade política, não basta enumerar as magistraturas ou os estatutos formais. <span class="hl-yellow">A lei cumpre melhor sua função quando persuade o cidadão por meio de preâmbulos racionais antes de recorrer à sanção.</span></p>
+        <p>Na leitura prolongada de textos filosóficos e científicos, a interface deve recuar para o segundo plano. Controles mínimos e recolhíveis preservam a atenção no texto, enquanto anotações e desenhos permanecem ancorados com precisão geométrica à página.</p>
+        <div class="mock-diagram">
+          <strong>Figura 4.1 — Preservação de imagens no modo escuro e sépia</strong>
+          <div style="display:flex;gap:10px;margin-top:8px;align-items:center;">
+            <div style="width:72px;height:44px;border-radius:4px;background:linear-gradient(135deg,#2563eb,#10b981);"></div>
+            <span>Diagramas e fotografias em PDFs técnicos nunca sofrem inversão cromática destrutiva.</span>
+          </div>
+          <div class="mock-diagram-caption">Proposta A · Editorial Imersiva Minimalista (auto-hide por toque central)</div>
+        </div>
+        <p>Ao tocar no centro da página em tablets ou smartphones, as barras superior e inferior deslizam para fora da tela, liberando 100% da área útil. A aproximação da caneta ativa o traço automaticamente sem exigir troca manual de modo.</p>
+        <div class="page-folio">142</div>
+      </article>
+    </main>
+
+    <button class="fab-annotate" type="button" title="Ferramentas de anotação">
+      <span class="fab-dot"></span>
+      <span>Anotar · Caneta</span>
+    </button>
+
+    <div class="progress-hairline"><div></div></div>
+    <footer class="footer-a">
+      <span>Proposta A · Editorial Imersiva</span>
+      <span>Pág. 142 de 452 · 31% · Salvo</span>
+      <span>Ajustar largura · 100%</span>
+    </footer>
+
+    <aside class="drawer-a" id="drawer-a">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:14px;">Caderno de Estudos</strong>
+        <button class="icon-btn" id="btn-close-a">&times;</button>
+      </div>
+      <div class="note-card">
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Pág. 142 · Destaque + Nota · Privado</div>
+        "A lei cumpre melhor sua função quando persuade o cidadão por meio de preâmbulos racionais..."
+      </div>
+      <div class="note-card">
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Pág. 142 · Desenho vetorial · Privado</div>
+        Sublinhado à mão livre preservado em coordenadas normalizadas [0..1].
+      </div>
+    </aside>
+
+    <nav class="mobile-bar-a">
+      <button><span>&#9776;</span><span>Sumário</span></button>
+      <button class="active"><span>142/452</span><span>31%</span></button>
+      <button><span>&#9998;</span><span>Anotar</span></button>
+      <button><span>Aa</span><span>Aparência</span></button>
+    </nav>
+  </div>
+  <script>
+    const themes = ["dark", "sepia", "light"];
+    const labels = { dark: "Escuro", sepia: "Sépia", light: "Claro" };
+    let tIdx = 0;
+    const qp = new URLSearchParams(location.search);
+    if (qp.get("theme") && labels[qp.get("theme")]) {
+      document.documentElement.dataset.readerTheme = qp.get("theme");
+      tIdx = themes.indexOf(qp.get("theme"));
+    }
+    const btnTheme = document.getElementById("btn-theme");
+    btnTheme.textContent = "Tema: " + labels[themes[tIdx]];
+    btnTheme.onclick = () => {
+      tIdx = (tIdx + 1) % themes.length;
+      document.documentElement.dataset.readerTheme = themes[tIdx];
+      btnTheme.textContent = "Tema: " + labels[themes[tIdx]];
+    };
+    const drawer = document.getElementById("drawer-a");
+    if (qp.get("drawer") === "1") drawer.classList.add("open");
+    document.getElementById("btn-notebook").onclick = () => drawer.classList.toggle("open");
+    document.getElementById("btn-close-a").onclick = () => drawer.classList.remove("open");
+  </script>
+</body>
+</html>
