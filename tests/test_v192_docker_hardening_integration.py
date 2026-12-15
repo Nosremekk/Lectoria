@@ -54,9 +54,18 @@ def test_v192_real_docker_nonroot_and_hardening_runtime(tmp_path):
     books_dir.mkdir()
     backups_dir.mkdir()
 
-    # Usa UID/GID do usuário atual no build para que bind mounts temporários em tmp_path sejam graváveis sem chmod 777
-    uid = os.getuid()
-    gid = os.getgid()
+    # Usa UID/GID não-root (respeitando SUDO_UID/SUDO_GID sob sudo) para que bind mounts temporários sejam graváveis sem chmod 777
+    uid = int(os.environ.get("SUDO_UID") or os.getuid() or 1000)
+    gid = int(os.environ.get("SUDO_GID") or os.getgid() or 1000)
+    if uid == 0:
+        uid = 1000
+    if gid == 0:
+        gid = 1000
+    for d in (data_dir, books_dir, backups_dir):
+        try:
+            os.chown(d, uid, gid)
+        except PermissionError:
+            pass
 
     try:
         subprocess.run(

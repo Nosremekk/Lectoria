@@ -1,0 +1,8 @@
+/* Lectoria Biblioteca 2.0 — Entrypoint CSS Modular (imports transitivos versionados por tree_hash) */
+@import "./tokens.css";
+@import "./base.css";
+@import "./typography.css";
+@import "./layout.css";
+@import "./components.css";
+@import "./utilities.css";
+@import "./responsive.css";

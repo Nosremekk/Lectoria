@@ -151,12 +151,53 @@ class AssetManifest:
         self._lock = threading.Lock()
         self._hash_cache: Dict[str, Tuple[int, int, int, str]] = {}
         self._html_cache: Dict[str, Tuple[Tuple, bytes, str]] = {}
+        self._v2_tree_cache: Optional[Tuple[Tuple, str]] = None
 
     def invalidate(self) -> None:
         """Limpa caches em memória (útil em testes ou trocas de diretório)."""
         with self._lock:
             self._hash_cache.clear()
             self._html_cache.clear()
+            self._v2_tree_cache = None
+
+    def get_v2_tree_hash(self) -> str:
+        """
+        Calcula hash SHA-256 (12 hex chars) de toda a árvore `static/js/v2` e `static/css/v2`.
+        Permite servir ES Modules e `@import` CSS sob `/static/m/<tree_hash>/...` com
+        invalidação automática de imports transitivos mesmo com APP_VERSION inalterada.
+        """
+        entries: List[Tuple[str, int, int, int, Path]] = []
+        for sub in ("js/v2", "css/v2"):
+            root = self.static_dir / sub
+            if not root.is_dir():
+                continue
+            for p in sorted(root.rglob("*")):
+                if p.is_file() and p.suffix.lower() in (".js", ".css"):
+                    try:
+                        st = p.stat()
+                        rel = p.relative_to(self.static_dir).as_posix()
+                        entries.append((rel, st.st_mtime_ns, st.st_size, st.st_ino, p))
+                    except OSError:
+                        continue
+
+        sig = tuple((rel, m, s, i) for rel, m, s, i, _ in entries)
+        with self._lock:
+            if self._v2_tree_cache and self._v2_tree_cache[0] == sig:
+                return self._v2_tree_cache[1]
+
+        hasher = hashlib.sha256()
+        for rel, _, _, _, p in entries:
+            hasher.update(rel.encode("utf-8"))
+            hasher.update(b"\0")
+            try:
+                hasher.update(p.read_bytes())
+            except OSError:
+                pass
+            hasher.update(b"\0")
+        tree_hash = hasher.hexdigest()[:12]
+        with self._lock:
+            self._v2_tree_cache = (sig, tree_hash)
+        return tree_hash
 
     def _resolve_static_file(self, rel_path: str) -> Optional[Path]:
         clean = rel_path.lstrip("/")
@@ -227,11 +268,16 @@ class AssetManifest:
 
         # Assinatura composta pelo HTML + hashes de todos os assets referenciados
         raw_text = resolved.read_text(encoding="utf-8")
+        v2_tree_hash = self.get_v2_tree_hash()
         referenced_hashes: List[Tuple[str, Optional[str]]] = []
 
         def _replace(match: re.Match) -> str:
             attr = match.group("attr")
             path = match.group("path")
+            if path.startswith(("/static/js/v2/", "/static/css/v2/")):
+                rel = path[len("/static/"):]
+                referenced_hashes.append((path, v2_tree_hash))
+                return f'{attr}="/static/m/{v2_tree_hash}/{rel}"'
             h = self.get_hash_for_relpath(path)
             referenced_hashes.append((path, h))
             if not h:
@@ -244,6 +290,7 @@ class AssetManifest:
             st.st_mtime_ns,
             st.st_size,
             app_version,
+            v2_tree_hash,
             tuple(referenced_hashes),
             tuple(sorted(dyn_manifest.items())),
         )
@@ -279,6 +326,45 @@ class HashedStaticFiles(StaticFiles):
         self.manifest = manifest
 
     async def get_response(self, path: str, scope: Scope):
+        # Suporte a versionamento transitivo de ES Modules e CSS v2: /static/m/<tree_hash>/(js|css)/v2/...
+        tree_match = re.match(r"^m/([0-9a-f]{12})/((?:js|css)/v2/.+)$", path)
+        if tree_match:
+            provided_tree_hash = tree_match.group(1)
+            real_path = tree_match.group(2)
+            if ".." in real_path.split("/"):
+                return Response(status_code=404)
+            current_tree_hash = self.manifest.get_v2_tree_hash()
+            if not secrets.compare_digest(provided_tree_hash, current_tree_hash):
+                # Impede mistura silenciosa de gerações incompatíveis de ES Modules em abas antigas
+                return Response(
+                    status_code=410,
+                    content=b"Asset generation expired; reload page.",
+                    media_type="text/plain; charset=utf-8",
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-Lectoria-Asset-Stale": "1",
+                    },
+                )
+            response = await super().get_response(real_path, scope)
+            if response.status_code not in (200, 304):
+                return response
+            file_hash = self.manifest.get_hash_for_relpath(real_path) or provided_tree_hash
+            cache_ctrl = "public, max-age=31536000, immutable"
+            etag = f'"{current_tree_hash}-{file_hash}"'
+            req_headers = Headers(scope=scope)
+            if etag_matches_if_none_match(req_headers.get("if-none-match"), etag):
+                return Response(
+                    status_code=304,
+                    headers={
+                        "Cache-Control": cache_ctrl,
+                        "ETag": etag,
+                        "Vary": "Accept-Encoding",
+                    },
+                )
+            response.headers["ETag"] = etag
+            response.headers["Cache-Control"] = cache_ctrl
+            return response
+
         response = await super().get_response(path, scope)
         if response.status_code not in (200, 304):
             return response

@@ -400,6 +400,32 @@ def _scan_library_locked(source_id: Optional[int] = None) -> Dict[str, int]:
                             source="embedded",
                             confidence=60.0,
                         )
+                        from bibliographic_service import sync_book_to_bibliographic_cursor
+
+                        sync_book_to_bibliographic_cursor(
+                            cursor,
+                            {
+                                "id": book_id,
+                                "source_id": src_id,
+                                "title": meta["title"],
+                                "author": meta["author"],
+                                "subtitle": meta.get("subtitle"),
+                                "volume": meta.get("volume"),
+                                "filename": filename,
+                                "rel_path": rel_path,
+                                "filesize": current_size,
+                                "page_count": meta["page_count"],
+                                "format": file_format,
+                                "isbn10": meta.get("isbn10"),
+                                "isbn13": meta.get("isbn13"),
+                                "publisher": meta.get("publisher"),
+                                "publish_year": meta.get("publish_year"),
+                                "language": meta.get("language"),
+                                "description": meta.get("description"),
+                                "edition": meta.get("edition"),
+                                "document_kind": "scanned" if meta.get("is_scanned_no_text") else None,
+                            },
+                        )
                         update_book_fts(
                             cursor,
                             book_id,
@@ -713,7 +739,11 @@ def get_books(
         rows = cursor.fetchall()
         books = [dict(r) for r in rows]
 
+        from metadata_service import is_production_software_author
+
         for b in books:
+            if b.get("author") and is_production_software_author(b.get("author")):
+                b["author"] = None
             b["format"] = b.get("format") or ("epub" if b["filename"].lower().endswith(".epub") else "pdf")
             ctype = b.get("cover_type") or "none"
             b["cover_type"] = ctype
@@ -1283,12 +1313,14 @@ def get_discovery_shelves(user_id: int = 1) -> List[Dict[str, Any]]:
     except Exception as e:
         logger.debug("Falha ao construir prateleiras de categorias: %s", e)
 
-    # 6. Autores com mais obras no acervo (mínimo 2 obras)
+    # 6. Autores com mais obras no acervo (mínimo 2 obras, filtrando softwares/placeholders inválidos)
     try:
+        from metadata_service import normalize_author_name
+
         author_groups: Dict[str, List[Dict[str, Any]]] = {}
         for b in all_books:
-            auth = (b.get("author") or "").strip()
-            if auth and auth.lower() not in ("autor desconhecido", "autor não informado", "desconhecido"):
+            auth = normalize_author_name(b.get("author"))
+            if auth:
                 author_groups.setdefault(auth, []).append(b)
         top_authors = sorted(
             [(auth, bks) for auth, bks in author_groups.items() if len(bks) >= 2],

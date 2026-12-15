@@ -155,29 +155,94 @@ def format_isbn13(isbn13: str) -> str:
     return clean
 
 
+_REFERENCE_SECTION_RE = re.compile(
+    r"\b(?:refer[eê]ncias(?:\s+bibliogr[aá]ficas)?|bibliografia|obras\s+citadas|veja\s+tamb[eé]m|leituras\s+recomendadas)\b",
+    re.IGNORECASE,
+)
+
+# Padrões precisos de softwares/ferramentas de produção (evita falsos positivos em autores humanos)
+_SOFTWARE_AUTHOR_PATTERNS = (
+    re.compile(r"\badobe\b", re.IGNORECASE),
+    re.compile(r"\bindesign\b", re.IGNORECASE),
+    re.compile(r"\bacrobat\b", re.IGNORECASE),
+    re.compile(r"\bmicrosoft\s+(?:word|office|excel|powerpoint|publisher)\b", re.IGNORECASE),
+    re.compile(r"\bms\s+word\b", re.IGNORECASE),
+    re.compile(r"\b(?:libreoffice|openoffice|soffice)\b", re.IGNORECASE),
+    re.compile(r"^\s*calibre(?:\s+[\d\.]+)?\s*$", re.IGNORECASE),
+    re.compile(r"\b(?:ghostscript|pdfkit|quarkxpress|coreldraw|abbyy|finereader|foxit|nitro\s+pdf|itext|reportlab|pypdf|pdftex|xetex|luatex|latex|wkhtmltopdf|weasyprint)\b", re.IGNORECASE),
+    re.compile(r"\b(?:hp|canon|epson|brother|xerox)\s+scan(?:ner)?\b", re.IGNORECASE),
+    re.compile(r"\((?:windows|macos|mac\s*os\s*x|linux|ubuntu)\)\s*$", re.IGNORECASE),
+    re.compile(r"\.(?:indd|docx?|pdf|epub|rtf|odt|tex)\s*$", re.IGNORECASE),
+)
+
+
+def is_brazilian_isbn(isbn: Optional[str]) -> bool:
+    """Retorna True se o ISBN válido pertence a prefixo editorial brasileiro (978-85 / 978-65)."""
+    clean = clean_isbn(isbn)
+    if len(clean) == 10 and validate_isbn10(clean):
+        clean = isbn10_to_isbn13(clean) or clean
+    return len(clean) == 13 and validate_isbn13(clean) and clean.startswith(("97885", "97865"))
+
+
+def is_production_software_author(raw_author: Optional[str]) -> bool:
+    """Identifica softwares/ferramentas de produção gravados indevidamente no campo de autor."""
+    if not raw_author:
+        return False
+    text = str(raw_author).strip()
+    if not text:
+        return False
+    return any(pat.search(text) for pat in _SOFTWARE_AUTHOR_PATTERNS)
+
+
 def extract_isbns_from_text(text: str) -> List[Dict[str, str]]:
-    """Extrai todos os ISBNs válidos (10 ou 13 dígitos) de um texto arbitrário."""
+    """
+    Extrai ISBNs válidos (10 ou 13 dígitos) priorizando contexto catalográfico/editorial
+    (ficha catalográfica, CIP, copyright, prefixo explícito ISBN) sobre ISBNs de referências
+    bibliográficas ou anúncios no final do texto.
+    """
     if not text:
         return []
-    
-    results = []
+
+    ref_match = _REFERENCE_SECTION_RE.search(text)
+    ref_pos = ref_match.start() if ref_match else len(text)
+
+    scored: List[Tuple[int, int, Dict[str, str]]] = []
     seen = set()
 
-    for match in ISBN_SEARCH_REGEX.finditer(text):
+    for idx, match in enumerate(ISBN_SEARCH_REGEX.finditer(text)):
         candidate = clean_isbn(match.group(1))
+        entry = None
         if len(candidate) == 13 and validate_isbn13(candidate):
             if candidate not in seen:
                 seen.add(candidate)
-                results.append({"isbn13": candidate, "isbn10": None, "type": "ISBN-13"})
+                entry = {"isbn13": candidate, "isbn10": None, "type": "ISBN-13"}
         elif len(candidate) == 10 and validate_isbn10(candidate):
             as_13 = isbn10_to_isbn13(candidate)
             if candidate not in seen and as_13 not in seen:
                 seen.add(candidate)
                 if as_13:
                     seen.add(as_13)
-                results.append({"isbn13": as_13, "isbn10": candidate, "type": "ISBN-10"})
+                entry = {"isbn13": as_13, "isbn10": candidate, "type": "ISBN-10"}
 
-    return results
+        if not entry:
+            continue
+
+        pos = match.start()
+        prev_window = text[max(0, pos - 260):min(len(text), pos + 30)].lower()
+        priority = 0
+        if "isbn" in match.group(0).lower():
+            priority += 2
+        has_cip = any(m in prev_window for m in CIP_MARKERS) or "copyright" in prev_window or "todos os direitos" in prev_window
+        if has_cip:
+            priority += 4
+        if not has_cip and (_REFERENCE_SECTION_RE.search(prev_window) or pos >= ref_pos):
+            priority -= 4
+        if "veja tamb" in prev_window or "outros t" in prev_window:
+            priority -= 2
+        scored.append((-priority, idx, entry))
+
+    scored.sort(key=lambda item: (item[0], item[1]))
+    return [item[2] for item in scored]
 
 
 # ==============================================================================
@@ -198,18 +263,21 @@ def normalize_text_for_matching(text: Optional[str]) -> str:
 
 def normalize_author_name(raw_author: Optional[str]) -> Optional[str]:
     """
-    Limpa nomes de autores inválidos/placeholders e converte o formato bibliográfico
-    'Sobrenome, Nome' (ex: 'Stallings, William' -> 'William Stallings') quando aplicável.
+    Limpa nomes de autores inválidos/placeholders e softwares produtores (ex: Adobe InDesign),
+    convertendo 'Sobrenome, Nome' (ex: 'Stallings, William' -> 'William Stallings') quando aplicável.
     """
     if not raw_author:
         return None
     cleaned = str(raw_author).strip(" \t\r\n-–—:;,")
     if not cleaned:
         return None
+    if is_production_software_author(cleaned):
+        return None
     norm = normalize_text_for_matching(cleaned)
     if norm in (
         "autor desconhecido", "unknown", "autor nao informado", "sem autor",
-        "admin", "user", "desconhecido", "none", "null", "na", "n a",
+        "admin", "administrator", "user", "usuario", "desconhecido", "none",
+        "null", "na", "n a", "scanner", "anonymous", "anonimo",
     ):
         return None
     # Se possui exatamente uma vírgula e parece inversão 'Sobrenome, Nome'
@@ -410,6 +478,10 @@ def extract_pdf_metadata_advanced(file_path: Path) -> Dict[str, Any]:
     subtitle = None
     subjects: List[str] = []
     page_count = 0
+    production_software = None
+    is_scanned_no_text = False
+    extraction_diagnosis = "ok"
+    t_start = time.perf_counter()
 
     try:
         with open(file_path, "rb") as fh:
@@ -424,8 +496,16 @@ def extract_pdf_metadata_advanced(file_path: Path) -> Dict[str, Any]:
                 raw_author = reader.metadata.get("/Author")
                 if raw_author and isinstance(raw_author, str) and raw_author.strip():
                     a_clean = raw_author.strip()
-                    if normalize_text_for_matching(a_clean) not in ("unknown", "admin", "user", "usuario", "autor"):
-                        author = a_clean
+                    if is_production_software_author(a_clean):
+                        production_software = a_clean
+                    else:
+                        norm_a = normalize_author_name(a_clean)
+                        if norm_a:
+                            author = norm_a
+
+                raw_creator = reader.metadata.get("/Creator") or reader.metadata.get("/Producer")
+                if not production_software and raw_creator and isinstance(raw_creator, str) and raw_creator.strip():
+                    production_software = raw_creator.strip()[:120]
 
                 raw_subject = reader.metadata.get("/Subject")
                 if raw_subject and isinstance(raw_subject, str) and raw_subject.strip():
@@ -444,7 +524,7 @@ def extract_pdf_metadata_advanced(file_path: Path) -> Dict[str, Any]:
                     if m_year:
                         publish_year = int(m_year.group(1))
 
-            # Varredura de páginas iniciais (até 10) e últimas 2 páginas (colofão) com limite de caracteres
+            # Varredura de páginas iniciais (até 10) e últimas 2 páginas (colofão) com limite de bytes e tempo (4s)
             pages_to_scan = list(range(min(10, page_count)))
             for tail_idx in range(max(0, page_count - 2), page_count):
                 if tail_idx not in pages_to_scan:
@@ -452,16 +532,64 @@ def extract_pdf_metadata_advanced(file_path: Path) -> Dict[str, Any]:
 
             extracted_texts = []
             total_chars = 0
-            for p_idx in pages_to_scan:
-                if total_chars > 24000:
-                    break
+            text_pages = 0
+            image_pages = 0
+            image_only_pages = 0
+            scanned_pages_count = 0
+
+            def _page_has_image_xobject(page_obj: Any) -> bool:
                 try:
-                    p_text = (reader.pages[p_idx].extract_text() or "")[:4000]
-                    if p_text:
-                        extracted_texts.append(p_text)
-                        total_chars += len(p_text)
+                    resources = page_obj.get("/Resources")
+                    if resources and hasattr(resources, "get_object"):
+                        resources = resources.get_object()
+                    if resources and "/XObject" in resources:
+                        xobjs = resources["/XObject"]
+                        if hasattr(xobjs, "get_object"):
+                            xobjs = xobjs.get_object()
+                        if hasattr(xobjs, "values"):
+                            for obj in xobjs.values():
+                                try:
+                                    resolved = obj.get_object() if hasattr(obj, "get_object") else obj
+                                    if resolved.get("/Subtype") == "/Image":
+                                        return True
+                                except Exception:
+                                    continue
                 except Exception:
                     pass
+                return False
+
+            for p_idx in pages_to_scan:
+                if total_chars > 24000 or (time.perf_counter() - t_start) > 4.0:
+                    break
+                scanned_pages_count += 1
+                page_obj = reader.pages[p_idx]
+                has_img = _page_has_image_xobject(page_obj)
+                if has_img:
+                    image_pages += 1
+                p_text = ""
+                try:
+                    p_text = (page_obj.extract_text() or "")[:4000]
+                except Exception:
+                    pass
+                stripped_len = len(p_text.strip())
+                if p_text:
+                    extracted_texts.append(p_text)
+                    total_chars += len(p_text)
+                if stripped_len >= 20:
+                    text_pages += 1
+                elif has_img:
+                    image_only_pages += 1
+
+            if page_count > 0 and total_chars < 40:
+                if image_pages > 0:
+                    is_scanned_no_text = True
+                    extraction_diagnosis = "scanned_no_text_layer"
+                else:
+                    is_scanned_no_text = False
+                    extraction_diagnosis = "empty_pages_no_content"
+            elif page_count > 0 and image_only_pages > 0 and text_pages > 0:
+                is_scanned_no_text = False
+                extraction_diagnosis = "partial_text_layer"
 
             combined_text = "\n".join(extracted_texts)
             if combined_text:
@@ -533,6 +661,9 @@ def extract_pdf_metadata_advanced(file_path: Path) -> Dict[str, Any]:
         "subjects": subjects,
         "page_count": page_count,
         "format": "pdf",
+        "production_software": production_software,
+        "is_scanned_no_text": is_scanned_no_text,
+        "extraction_diagnosis": extraction_diagnosis,
     }
 
 
@@ -744,22 +875,163 @@ def record_provider_stat(
         logger.debug("Não foi possível atualizar estatísticas do provedor %s: %s", provider, e)
 
 
-def get_providers_diagnostics() -> List[Dict[str, Any]]:
-    """Retorna o estado e as métricas acumuladas de cada provedor bibliográfico."""
+_TELEMETRY_SETTING_KEY = "metadata_provider_telemetry_v1"
+
+
+def _redact_secret_url(url: str) -> str:
+    """Remove parâmetros sensíveis (`key=...`) de URLs antes de logs ou diagnósticos."""
+    if not url:
+        return ""
+    return re.sub(r"([?&]key=)[^&]+", r"\1REDACTED", str(url), flags=re.IGNORECASE)
+
+
+def _parse_retry_after_seconds(headers: Any) -> int:
+    """Extrai duração de espera do cabeçalho HTTP Retry-After (inteiro em segundos ou HTTP-date)."""
+    if not headers:
+        return 0
+    raw = headers.get("Retry-After") if hasattr(headers, "get") else None
+    if not raw:
+        return 0
+    raw_str = str(raw).strip()
+    if raw_str.isdigit():
+        return max(0, int(raw_str))
+    try:
+        from email.utils import parsedate_to_datetime
+
+        dt = parsedate_to_datetime(raw_str)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        delta = (dt - datetime.now(timezone.utc)).total_seconds()
+        return max(0, int(delta))
+    except Exception:
+        return 0
+
+
+def _load_provider_telemetry() -> Dict[str, Dict[str, Any]]:
     try:
         with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT * FROM metadata_provider_stats ORDER BY provider ASC;")
-            rows = [dict(r) for r in cursor.fetchall()]
-            if rows:
-                return rows
+            row = conn.execute(
+                "SELECT value_json FROM system_settings WHERE key = ?;",
+                (_TELEMETRY_SETTING_KEY,),
+            ).fetchone()
+            if row and row["value_json"]:
+                parsed = json.loads(row["value_json"])
+                if isinstance(parsed, dict):
+                    return parsed
     except Exception:
         pass
-    return [
-        {"provider": "openlibrary", "total_requests": 0, "success_count": 0, "error_count": 0, "rate_limit_count": 0, "last_status": "healthy"},
-        {"provider": "googlebooks", "total_requests": 0, "success_count": 0, "error_count": 0, "rate_limit_count": 0, "last_status": "healthy"},
-        {"provider": "crossref", "total_requests": 0, "success_count": 0, "error_count": 0, "rate_limit_count": 0, "last_status": "healthy"},
-    ]
+    return {}
+
+
+def _save_provider_telemetry(data: Dict[str, Dict[str, Any]]) -> None:
+    try:
+        with get_db() as conn:
+            conn.execute(
+                """
+                INSERT INTO system_settings (key, value_json, updated_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = CURRENT_TIMESTAMP;
+                """,
+                (_TELEMETRY_SETTING_KEY, json.dumps(data)),
+            )
+    except Exception:
+        pass
+
+
+def _update_provider_telemetry(
+    provider: str,
+    *,
+    latency_ms: Optional[float] = None,
+    cache_hit: bool = False,
+    timeout: bool = False,
+    connection_error: bool = False,
+) -> None:
+    """Atualiza telemetria estendida (latência real EMA, cache hits, timeouts) sem migrar schema."""
+    data = _load_provider_telemetry()
+    entry = data.get(provider) or {
+        "real_requests": 0,
+        "cache_hits": 0,
+        "timeout_count": 0,
+        "connection_error_count": 0,
+        "avg_latency_ms": None,
+    }
+    if cache_hit:
+        entry["cache_hits"] = int(entry.get("cache_hits", 0)) + 1
+    if latency_ms is not None:
+        real_n = int(entry.get("real_requests", 0)) + 1
+        entry["real_requests"] = real_n
+        prev_avg = entry.get("avg_latency_ms")
+        if prev_avg is None or real_n <= 1:
+            entry["avg_latency_ms"] = round(float(latency_ms), 1)
+        else:
+            # Média móvel exponencial suave (alpha=0.3)
+            entry["avg_latency_ms"] = round((float(prev_avg) * 0.7) + (float(latency_ms) * 0.3), 1)
+    if timeout:
+        entry["timeout_count"] = int(entry.get("timeout_count", 0)) + 1
+    if connection_error:
+        entry["connection_error_count"] = int(entry.get("connection_error_count", 0)) + 1
+    data[provider] = entry
+    _save_provider_telemetry(data)
+
+
+def _get_provider_cooldown_until_ts(provider: str) -> float:
+    """Lê cooldown persistente (`metadata_provider_stats.cooldown_until`) para sobreviver a reinícios."""
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT cooldown_until FROM metadata_provider_stats WHERE provider = ?;",
+                (provider,),
+            ).fetchone()
+            if row and row["cooldown_until"]:
+                dt = datetime.strptime(str(row["cooldown_until"]), "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                return dt.timestamp()
+    except Exception:
+        pass
+    return 0.0
+
+
+def get_providers_diagnostics() -> List[Dict[str, Any]]:
+    """Retorna estado, métricas acumuladas e latência real (`None` quando sem chamadas) por provedor."""
+    telemetry = _load_provider_telemetry()
+    by_provider: Dict[str, Dict[str, Any]] = {}
+    for prov in ("brasilapi", "crossref", "googlebooks", "openlibrary"):
+        by_provider[prov] = {
+            "provider": prov,
+            "total_requests": 0,
+            "success_count": 0,
+            "not_found_count": 0,
+            "error_count": 0,
+            "rate_limit_count": 0,
+            "parse_error_count": 0,
+            "last_status": "healthy",
+            "last_error": None,
+            "cooldown_until": None,
+            "last_call_at": None,
+        }
+    try:
+        with get_db() as conn:
+            rows = conn.execute("SELECT * FROM metadata_provider_stats ORDER BY provider ASC;").fetchall()
+            for r in rows:
+                d = dict(r)
+                by_provider[d["provider"]] = d
+    except Exception:
+        pass
+
+    result = []
+    for prov in sorted(by_provider.keys()):
+        row = by_provider[prov]
+        t = telemetry.get(prov) or {}
+        real_reqs = int(t.get("real_requests", 0))
+        row["real_requests"] = real_reqs
+        row["cache_hits"] = int(t.get("cache_hits", 0))
+        row["timeout_count"] = int(t.get("timeout_count", 0))
+        row["connection_error_count"] = int(t.get("connection_error_count", 0))
+        # Nunca representar ausência de medições como latência 0 ms
+        row["avg_latency_ms"] = t.get("avg_latency_ms") if real_reqs > 0 else None
+        if prov == "googlebooks":
+            row["api_key_configured"] = bool(config.GOOGLE_BOOKS_API_KEY)
+        result.append(row)
+    return result
 
 
 def get_cached_api_response(cache_key: str) -> Optional[Dict[str, Any]]:
@@ -803,20 +1075,28 @@ def set_cached_api_response(cache_key: str, source: str, data: Dict[str, Any], s
 def _safe_http_get_json(url: str, cache_key: Optional[str] = None, source: str = "api", timeout: float = 8.0) -> Optional[Dict[str, Any]]:
     """
     Executa requisição GET segura para APIs externas:
-    - Consulta e preenche o cache local em SQLite.
-    - Respeita limites de taxa (rate limiting) e backoff em caso de 429.
-    - Registra diagnósticos estruturados por provedor (distinguindo 429, timeout, erro de rede e erro de parsing).
+    - Consulta e preenche o cache local em SQLite (distinguindo cache hits de chamadas reais).
+    - Aplica backoff persistente de 24h (respeitando Retry-After maior) para Google Books em HTTP 429.
+    - Mede latência real em ms via perf_counter e nunca expõe chaves de API em logs/erros.
     """
     global _GOOGLE_BOOKS_COOLDOWN_UNTIL
-    if "googleapis.com" in url and time.time() < _GOOGLE_BOOKS_COOLDOWN_UNTIL:
-        logger.debug("Google Books em cooldown de taxa (HTTP 429) até %s. Ignorando requisição.", _GOOGLE_BOOKS_COOLDOWN_UNTIL)
-        _RECENT_CALL_ERRORS.append({"source": source, "type": "rate_limited", "message": "Google Books em cooldown por HTTP 429"})
-        return None
+    safe_url = _redact_secret_url(url)
 
     if cache_key:
         cached = get_cached_api_response(cache_key)
         if cached is not None:
+            _update_provider_telemetry(source, cache_hit=True)
             return cached
+
+    if "googleapis.com" in url or source == "googlebooks":
+        now_ts = time.time()
+        persisted_until = _get_provider_cooldown_until_ts("googlebooks")
+        effective_until = max(_GOOGLE_BOOKS_COOLDOWN_UNTIL, persisted_until)
+        if now_ts < effective_until:
+            _GOOGLE_BOOKS_COOLDOWN_UNTIL = effective_until
+            logger.debug("Google Books em cooldown persistente (HTTP 429) até %s. Ignorando requisição.", effective_until)
+            _RECENT_CALL_ERRORS.append({"source": source, "type": "rate_limited", "message": "Google Books em cooldown persistente por HTTP 429"})
+            return None
 
     # Rate limiting defensivo para a Open Library e Crossref
     global _LAST_OPENLIBRARY_CALL, _LAST_CROSSREF_CALL
@@ -836,38 +1116,56 @@ def _safe_http_get_json(url: str, cache_key: Optional[str] = None, source: str =
         headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
     )
 
+    t0 = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             status = resp.status
+            latency_ms = max(0.1, (time.perf_counter() - t0) * 1000.0)
             if status == 200:
                 raw_body = resp.read().decode("utf-8", errors="replace")
                 parsed = json.loads(raw_body)
                 if cache_key:
                     set_cached_api_response(cache_key, source, parsed, status_code=status)
                 record_provider_stat(source, "success")
+                _update_provider_telemetry(source, latency_ms=latency_ms)
                 return parsed
     except urllib.error.HTTPError as e:
-        logger.debug("HTTPError %s na consulta para %s: %s", e.code, url, e)
+        latency_ms = max(0.1, (time.perf_counter() - t0) * 1000.0)
+        logger.debug("HTTPError %s na consulta para %s", e.code, safe_url)
         if e.code == 429:
-            if "googleapis.com" in url:
-                _GOOGLE_BOOKS_COOLDOWN_UNTIL = time.time() + 60.0
-            record_provider_stat(source, "rate_limited", f"HTTP 429 Too Many Requests ({source})", _GOOGLE_BOOKS_COOLDOWN_UNTIL or None)
+            retry_after_s = _parse_retry_after_seconds(getattr(e, "headers", None))
+            cooldown_until = None
+            if "googleapis.com" in url or source == "googlebooks":
+                wait_s = max(int(config.GOOGLE_BOOKS_429_COOLDOWN_SECONDS), retry_after_s)
+                _GOOGLE_BOOKS_COOLDOWN_UNTIL = time.time() + wait_s
+                cooldown_until = _GOOGLE_BOOKS_COOLDOWN_UNTIL
+            elif retry_after_s > 0:
+                cooldown_until = time.time() + retry_after_s
+            record_provider_stat(source, "rate_limited", f"HTTP 429 Too Many Requests ({source})", cooldown_until)
+            _update_provider_telemetry(source, latency_ms=latency_ms)
             _RECENT_CALL_ERRORS.append({"source": source, "type": "rate_limited", "message": f"HTTP 429 em {source}"})
         elif e.code == 404:
             if cache_key:
                 set_cached_api_response(cache_key, source, {}, status_code=404, ttl_days=3)
             record_provider_stat(source, "not_found")
+            _update_provider_telemetry(source, latency_ms=latency_ms)
         else:
             record_provider_stat(source, "error", f"HTTP {e.code} em {source}")
+            _update_provider_telemetry(source, latency_ms=latency_ms)
             _RECENT_CALL_ERRORS.append({"source": source, "type": "network_error", "message": f"HTTP {e.code} em {source}"})
-    except json.JSONDecodeError as e:
-        logger.debug("Falha de parsing JSON de %s: %s", url, e)
+    except json.JSONDecodeError:
+        latency_ms = max(0.1, (time.perf_counter() - t0) * 1000.0)
+        logger.debug("Falha de parsing JSON de %s", safe_url)
         record_provider_stat(source, "parse_error", f"JSON inválido de {source}")
+        _update_provider_telemetry(source, latency_ms=latency_ms)
         _RECENT_CALL_ERRORS.append({"source": source, "type": "parse_error", "message": f"Resposta malformada de {source}"})
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        logger.debug("Falha de rede/timeout para %s: %s", url, e)
-        err_kind = "timeout" if isinstance(e, TimeoutError) or "timed out" in str(e).lower() else "network_error"
+        latency_ms = max(0.1, (time.perf_counter() - t0) * 1000.0)
+        logger.debug("Falha de rede/timeout para %s: %s", safe_url, type(e).__name__)
+        is_timeout = isinstance(e, TimeoutError) or "timed out" in str(e).lower()
+        err_kind = "timeout" if is_timeout else "network_error"
         record_provider_stat(source, "error", f"Falha de rede ({err_kind}): {type(e).__name__}")
+        _update_provider_telemetry(source, latency_ms=latency_ms, timeout=is_timeout, connection_error=not is_timeout)
         _RECENT_CALL_ERRORS.append({"source": source, "type": err_kind, "message": f"Falha de conexão com {source}"})
 
     return None
@@ -1124,14 +1422,22 @@ class GoogleBooksClient:
     """Adaptador para a Google Books API (fonte complementar com forte cobertura em língua portuguesa)."""
 
     @staticmethod
+    def _with_optional_api_key(url: str) -> str:
+        api_key = (getattr(config, "GOOGLE_BOOKS_API_KEY", "") or "").strip()
+        if not api_key:
+            return url
+        sep = "&" if "?" in url else "?"
+        return f"{url}{sep}key={urllib.parse.quote(api_key, safe='')}"
+
+    @staticmethod
     def lookup_isbn(isbn: str) -> Optional[Dict[str, Any]]:
-        """Consulta por ISBN na Google Books API."""
+        """Consulta por ISBN na Google Books API (suporta chave opcional via LECTORIA_GOOGLE_BOOKS_API_KEY)."""
         clean = clean_isbn(isbn)
         if not (validate_isbn13(clean) or validate_isbn10(clean)):
             return None
 
         cache_key = f"gb:isbn:{clean}"
-        url = f"{GOOGLE_BOOKS_BASE_URL}/volumes?q=isbn:{clean}&maxResults=3"
+        url = GoogleBooksClient._with_optional_api_key(f"{GOOGLE_BOOKS_BASE_URL}/volumes?q=isbn:{clean}&maxResults=3")
         data = _safe_http_get_json(url, cache_key=cache_key, source="googlebooks")
         if not data or "items" not in data or not data["items"]:
             return None
@@ -1148,7 +1454,7 @@ class GoogleBooksClient:
         query_str = "+".join(query_parts)
         encoded_query = urllib.parse.quote(query_str, safe="+:")
         cache_key = f"gb:search:{encoded_query}:{limit}"
-        url = f"{GOOGLE_BOOKS_BASE_URL}/volumes?q={encoded_query}&maxResults={limit}"
+        url = GoogleBooksClient._with_optional_api_key(f"{GOOGLE_BOOKS_BASE_URL}/volumes?q={encoded_query}&maxResults={limit}")
 
         data = _safe_http_get_json(url, cache_key=cache_key, source="googlebooks")
         items = data.get("items", []) if data and isinstance(data, dict) else []
@@ -1161,7 +1467,7 @@ class GoogleBooksClient:
             free_q = f"{main_t} {clean_a}".strip() if clean_a else main_t.strip()
             if free_q:
                 enc_free = urllib.parse.quote(free_q)
-                fb_url = f"{GOOGLE_BOOKS_BASE_URL}/volumes?q={enc_free}&maxResults={limit}"
+                fb_url = GoogleBooksClient._with_optional_api_key(f"{GOOGLE_BOOKS_BASE_URL}/volumes?q={enc_free}&maxResults={limit}")
                 fb_data = _safe_http_get_json(fb_url, cache_key=f"gb:free:{enc_free}:{limit}", source="googlebooks")
                 if fb_data and isinstance(fb_data, dict):
                     items = fb_data.get("items", [])
@@ -1541,14 +1847,56 @@ def score_candidate_detailed(book_meta: Dict[str, Any], candidate: Dict[str, Any
         score += 3.0
         breakdown["edition"] = 3.0
 
+    # 7. Guarda anti-conflito explicável (Fase 13.3 — precisão acima de cobertura)
+    # ISBN idêntico não deve ignorar conflitos relevantes de volume, título, autoria ou idioma.
+    has_hard_conflict = False
+
+    def _norm_volume_num(vol_val: Optional[str]) -> Optional[str]:
+        if not vol_val:
+            return None
+        s = normalize_text_for_matching(str(vol_val))
+        m = re.search(r"\b(\d+|i{1,3}|iv|v|vi{1,3}|ix|x)\b", s)
+        if not m:
+            return None
+        tok = m.group(1)
+        roman = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
+        return roman.get(tok, tok.lstrip("0") or "0")
+
+    local_vol = _norm_volume_num(book_meta.get("volume") or local_parsed.get("volume"))
+    cand_vol = _norm_volume_num(candidate.get("volume") or cand_parsed.get("volume"))
+    if local_vol and cand_vol and local_vol != cand_vol:
+        score -= 45.0
+        breakdown["volume_conflict"] = -45.0
+        has_hard_conflict = True
+
+    if isbn_matched and local_title and not _is_generic_or_noisy_title(local_title) and title_sim < 0.25:
+        score -= 35.0
+        breakdown["title_conflict"] = -35.0
+        has_hard_conflict = True
+
+    clean_local_author = normalize_author_name(local_author)
+    clean_cand_author = normalize_author_name(candidate.get("author"))
+    if clean_local_author and clean_cand_author and author_sim < 0.20:
+        score -= 25.0
+        breakdown["author_conflict"] = -25.0
+        has_hard_conflict = True
+
+    if book_lang and cand_lang and book_lang != cand_lang:
+        score -= 12.0
+        breakdown["language_conflict"] = -12.0
+
     # Bônus de coerência multi-fonte (preenchido por identify_book_metadata quando >=2 fontes concordam)
-    if candidate.get("multi_source_confirmed"):
+    if candidate.get("multi_source_confirmed") and not has_hard_conflict:
         score += 8.0
         breakdown["multi_source_coherence"] = 8.0
 
-    final_score = round(min(100.0, score), 1)
+    final_score = round(max(0.0, min(100.0, score)), 1)
 
-    if final_score >= 85.0:
+    if has_hard_conflict:
+        # Nunca aplicar automaticamente quando há conflito bibliográfico relevante
+        final_score = min(final_score, 74.9)
+        confidence = "needs_review" if final_score >= 50.0 else "insufficient"
+    elif final_score >= 85.0:
         confidence = "reliable"
     elif final_score >= 50.0:
         confidence = "needs_review"
@@ -1702,18 +2050,37 @@ def identify_book_metadata(book_meta: Dict[str, Any]) -> List[Dict[str, Any]]:
     isbn10 = book_meta.get("isbn10")
     primary_isbn = isbn13 or isbn10
 
-    # 1. Consulta por ISBN (Open Library, Google Books e BrasilAPI)
+    # 1. Consulta progressiva por ISBN (priorizando BrasilAPI para ISBNs brasileiros 978-85 / 978-65)
     if primary_isbn:
-        # BrasilAPI prioritária para edições brasileiras (ISBN 97885 / 97865)
-        br_res = BrasilApiClient.lookup_isbn(primary_isbn)
-        if br_res:
-            raw_candidates.append(br_res)
-            seen_ids.add(f"brasilapi:{br_res['external_id']}")
+        if is_brazilian_isbn(primary_isbn):
+            br_res = BrasilApiClient.lookup_isbn(primary_isbn)
+            if br_res:
+                s, conf, bd = score_candidate_detailed(book_meta, br_res)
+                br_res["score"] = s
+                br_res["confidence_level"] = conf
+                br_res["score_breakdown"] = bd
+                raw_candidates.append(br_res)
+                seen_ids.add(f"brasilapi:{br_res['external_id']}")
+                # Curto-circuito: se BrasilAPI já entregou match confiável sem conflito, evita chamadas redundantes
+                if conf == "reliable" and s >= 85.0:
+                    return raw_candidates
 
         ol_res = OpenLibraryClient.lookup_isbn(primary_isbn)
         if ol_res:
             raw_candidates.append(ol_res)
             seen_ids.add(f"ol:{ol_res['external_id']}")
+
+        # Avalia se Open Library (+ BrasilAPI) já atingiu match confiável antes de acionar Google Books
+        if raw_candidates:
+            for c in raw_candidates:
+                if "score" not in c:
+                    s, conf, bd = score_candidate_detailed(book_meta, c)
+                    c["score"] = s
+                    c["confidence_level"] = conf
+                    c["score_breakdown"] = bd
+            raw_candidates.sort(key=lambda c: c["score"], reverse=True)
+            if raw_candidates[0]["confidence_level"] == "reliable" and raw_candidates[0]["score"] >= 85.0:
+                return raw_candidates
 
         gb_res = GoogleBooksClient.lookup_isbn(primary_isbn)
         if gb_res and f"gb:{gb_res['external_id']}" not in seen_ids:
@@ -1725,7 +2092,7 @@ def identify_book_metadata(book_meta: Dict[str, Any]) -> List[Dict[str, Any]]:
             raw_candidates.append(cr_res)
             seen_ids.add(f"cr:{cr_res['external_id']}")
 
-    # Avalia se já há match confiável por ISBN (>= 85)
+    # Avalia se já há match confiável por ISBN (>= 85 sem conflito)
     if raw_candidates:
         for c in raw_candidates:
             s, conf, bd = score_candidate_detailed(book_meta, c)
@@ -1733,7 +2100,7 @@ def identify_book_metadata(book_meta: Dict[str, Any]) -> List[Dict[str, Any]]:
             c["confidence_level"] = conf
             c["score_breakdown"] = bd
         raw_candidates.sort(key=lambda c: c["score"], reverse=True)
-        if raw_candidates[0]["score"] >= 85.0:
+        if raw_candidates[0]["confidence_level"] == "reliable" and raw_candidates[0]["score"] >= 85.0:
             return raw_candidates
 
     # 2. Normalização para busca por Título e Autor

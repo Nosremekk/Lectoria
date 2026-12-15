@@ -1,0 +1,228 @@
+/* Lectoria Biblioteca 2.0 — Breakpoints Reais (360, 390, 768, 1024, 1366, 1920px) */
+
+/* Tablet retrato e abaixo (<= 900px) */
+@media (max-width: 900px) {
+  .v2-shell,
+  .v2-shell.is-sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "topbar"
+      "main";
+  }
+
+  .v2-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 268px;
+    height: 100vh;
+    z-index: calc(var(--v2-z-drawer) + 1);
+    transform: translateX(-100%);
+    transition: transform var(--v2-transition-fast);
+    padding-top: var(--v2-space-4);
+  }
+
+  .v2-shell.is-drawer-open .v2-sidebar {
+    transform: translateX(0);
+  }
+
+  .v2-shell.is-sidebar-collapsed .v2-nav-text,
+  .v2-shell.is-sidebar-collapsed .v2-nav-group-label {
+    display: inline;
+  }
+
+  .v2-shell.is-sidebar-collapsed .v2-nav-link {
+    justify-content: flex-start;
+    padding: 0 var(--v2-space-3);
+  }
+
+  .v2-main {
+    padding: var(--v2-space-4);
+  }
+}
+
+/* Mobile (<= 640px — cobrindo 360px e 390px) */
+@media (max-width: 640px) {
+  .v2-topbar {
+    gap: var(--v2-space-2);
+    padding: 0 var(--v2-space-2);
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .v2-topbar-left,
+  .v2-topbar-right {
+    min-width: 0;
+    gap: var(--v2-space-1);
+  }
+
+  .v2-brand-badge {
+    display: none;
+  }
+
+  .v2-topbar-right .v2-btn {
+    padding: 0 var(--v2-space-2);
+    font-size: var(--v2-text-xs);
+    white-space: nowrap;
+  }
+
+  .v2-bottom-nav {
+    display: grid;
+  }
+
+  .v2-main {
+    padding: var(--v2-space-4) var(--v2-space-3) calc(var(--v2-bottomnav-height) + var(--v2-space-6));
+  }
+
+  .v2-book-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--v2-space-4) var(--v2-space-3);
+  }
+
+  .v2-library-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+
+  .v2-book-card-menu-trigger {
+    opacity: 1;
+    width: 40px;
+    height: 40px;
+  }
+
+  .v2-icon-btn,
+  .v2-btn,
+  .v2-nav-link {
+    min-height: 44px;
+  }
+
+  .v2-toast-region {
+    left: var(--v2-space-3);
+    right: var(--v2-space-3);
+    bottom: calc(var(--v2-bottomnav-height) + var(--v2-space-3));
+    max-width: none;
+  }
+}
+
+/* Desktop amplo (>= 1440px — cobrindo 1920px) */
+@media (min-width: 1440px) {
+  .v2-book-grid {
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  }
+}
+
+
+/* Fase 13.5: Filtros mobile em drawer e atalhos responsivos */
+@media (max-width: 768px) {
+  .v2-desktop-filters {
+    display: none;
+  }
+
+  .v2-mobile-filter-trigger {
+    display: inline-flex;
+  }
+
+  .v2-shortcuts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .v2-library-strip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .v2-book-list-item {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .v2-book-list-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: var(--v2-space-2);
+  }
+}
+
+
+/* Fase 13.6: Responsividade da Página Bibliográfica da Obra */
+@media (max-width: 768px) {
+  .v2-work-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--v2-space-4);
+  }
+
+  .v2-work-cover-frame {
+    max-width: 190px;
+    margin: 0 auto;
+  }
+
+  .v2-work-title {
+    font-size: var(--v2-text-xl);
+  }
+
+  .v2-work-actions .v2-btn-primary {
+    width: 100%;
+  }
+
+  .v2-work-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .v2-me-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .v2-stat-value {
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .v2-editorial-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v2-editorial-card,
+  .v2-form-card,
+  .v2-form-row,
+  .v2-page-header {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .v2-form-row {
+    flex-wrap: wrap;
+  }
+
+  .v2-page-header {
+    flex-wrap: wrap;
+  }
+
+  .v2-atlas-graph-svg {
+    height: 300px;
+  }
+
+  .v2-me-subnav {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    margin-bottom: var(--v2-space-3);
+    padding-bottom: 6px;
+  }
+
+  .v2-me-subnav::-webkit-scrollbar,
+  .v2-tab-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .v2-tab-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    margin-bottom: var(--v2-space-3);
+    padding-bottom: 4px;
+  }
+}

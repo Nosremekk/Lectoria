@@ -25,15 +25,19 @@ def _login_user(client: TestClient, username: str, password: str) -> dict:
 
 def test_v151_frontend_backend_version_alignment(client):
     """Confirma que backend, index.html, reader.html e app.js declaram e servem a versão da aplicação em sincronia."""
-    allowed_versions = ("1.5.1", "1.5.2", "1.6.0", "1.6.1", "1.6.2", "1.6.3", "1.7.0", "1.8.0", "1.9.0", "1.9.1", "1.9.2", "1.10.0")
+    allowed_versions = ("1.5.1", "1.5.2", "1.6.0", "1.6.1", "1.6.2", "1.6.3", "1.7.0", "1.8.0", "1.9.0", "1.9.1", "1.9.2", "1.10.0", "1.11.0")
     assert config.APP_VERSION in allowed_versions
-    assert config.APP_VERSION == "1.10.0"
+    assert config.APP_VERSION == "1.11.0"
 
     status_res = client.get("/api/auth/status")
     assert status_res.status_code == 200
     assert status_res.json().get("version") == config.APP_VERSION
 
-    index_res = client.get("/")
+    root_res = client.get("/")
+    assert root_res.status_code == 200
+    assert f'data-app-version="{config.APP_VERSION}"' in root_res.text
+
+    index_res = client.get("/classic")
     assert index_res.status_code == 200
     html = index_res.text
     assert f'data-app-version="{config.APP_VERSION}"' in html
@@ -417,7 +421,7 @@ def test_v151_browser_e2e_social_ui_flow():
                 pytest.skip(f"Chromium indisponível: {exc}")
 
             page = browser.new_page(viewport={"width": 1366, "height": 850})
-            page.goto(base_url, wait_until="networkidle")
+            page.goto(f"{base_url}/classic", wait_until="networkidle")
 
             # Configura o admin inicial se o modal de setup abrir
             if page.locator("#modal-auth.active").count() > 0:

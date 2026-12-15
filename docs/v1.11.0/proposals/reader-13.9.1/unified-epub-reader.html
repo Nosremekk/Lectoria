@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-reader-theme="sepia">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proposta Unificada — Leitor EPUB (Fase 13.9.1)</title>
+  <link rel="stylesheet" href="unified-reader.css">
+</head>
+<body>
+  <div class="ur-shell" id="shell">
+    <!-- Barra superior plana e discreta -->
+    <header class="ur-topbar">
+      <div class="ur-topbar-left">
+        <button class="ur-icon-btn" title="Voltar à obra" aria-label="Voltar">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        </button>
+        <span class="ur-title">A peste</span>
+        <span class="ur-subtitle">· Parte II</span>
+      </div>
+      <div class="ur-topbar-actions">
+        <button class="ur-icon-btn" id="btn-search" title="Buscar no livro" aria-label="Buscar">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button class="ur-icon-btn" id="btn-panel" title="Sumário e Caderno" aria-label="Sumário e Caderno">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
+        </button>
+        <button class="ur-icon-btn" id="btn-appearance" title="Aparência e tipografia" aria-label="Aparência e tipografia">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M4 20 10 4l6 16"/><path d="M6.2 14h7.6"/><path d="M17 14h4"/><path d="M19 12v4"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Popover de Tipografia e Tema do EPUB -->
+    <div class="ur-popover" id="popover" role="dialog" aria-label="Aparência e tipografia">
+      <div>
+        <div class="ur-pop-label">Tema de leitura</div>
+        <div class="ur-seg" id="theme-seg">
+          <button data-theme="light">Claro</button>
+          <button data-theme="sepia" class="active">Sépia</button>
+          <button data-theme="dark">Escuro</button>
+        </div>
+      </div>
+      <div>
+        <div class="ur-pop-label">Tipografia</div>
+        <div class="ur-seg" id="font-seg">
+          <button data-font="serif" class="active">Serifada</button>
+          <button data-font="sans">Sem serifa</button>
+          <button data-font="mono">Mono</button>
+        </div>
+      </div>
+      <div class="ur-row-ctrl">
+        <span>Tamanho</span>
+        <div class="ur-step-group">
+          <button class="ur-step-btn" id="btn-fs-dec">A-</button>
+          <button class="ur-step-btn" id="btn-fs-inc">A+</button>
+        </div>
+      </div>
+      <div class="ur-row-ctrl">
+        <span>Entrelinha</span>
+        <div class="ur-seg" id="lh-seg" style="width:148px;">
+          <button data-lh="1.5">1.5</button>
+          <button data-lh="1.72" class="active">1.7</button>
+          <button data-lh="1.95">1.95</button>
+        </div>
+      </div>
+      <div class="ur-row-ctrl">
+        <span>Margens</span>
+        <div class="ur-seg" id="mg-seg" style="width:148px;">
+          <button data-mg="72ch">Estreita</button>
+          <button data-mg="64ch" class="active">Média</button>
+          <button data-mg="54ch">Ampla</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Área central EPUB + Painel recolhível -->
+    <div class="ur-workspace">
+      <main class="ur-stage ur-epub-stage" id="stage">
+        <article class="ur-epub-column" id="epub-col">
+          <div class="ur-epub-chapter-kicker">Parte II · Capítulo 1</div>
+          <h1>A cidade fechada</h1>
+          <p>A partir desse instante, pode-se dizer que a peste passou a ser assunto de todos nós. Até então, apesar da surpresa e da inquietação provocadas por acontecimentos singulares, cada concidadão prosseguira em suas ocupações habituais, na medida do possível.</p>
+          <p><span class="ur-hl">A medida tipográfica de 60 a 68 caracteres por linha, combinada com entrelinha generosa e papel sépia sem ruído visual, permite leitura prolongada sem fadiga em desktop, tablet ou celular.</span></p>
+
+          <!-- Menu contextual limpo de seleção (SVG fino, zero emojis) -->
+          <div class="ur-selection-bar" id="selection-bar" role="toolbar" aria-label="Ações da seleção">
+            <button class="ur-swatch active" style="background:#eab308;" aria-label="Destacar amarelo"></button>
+            <button class="ur-swatch" style="background:#34d399;" aria-label="Destacar verde"></button>
+            <button class="ur-swatch" style="background:#60a5fa;" aria-label="Destacar azul"></button>
+            <span class="ur-pen-sep"></span>
+            <button class="ur-sel-btn">
+              <svg class="ic" style="width:15px;height:15px;" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <span>Nota</span>
+            </button>
+            <button class="ur-sel-btn">
+              <svg class="ic" style="width:15px;height:15px;" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="m8 16 8-8"/></svg>
+              <span>Atlas</span>
+            </button>
+          </div>
+
+          <p>Os destaques e notas em EPUB permanecem ancorados pelo padrão <code>epubcfi(...)</code>, reajustando-se automaticamente ao alterar tamanho de fonte, família tipográfica, entrelinha ou margens — sem quebrar referências já salvas em versões anteriores.</p>
+          <p>Toque no centro do texto para entrar no modo foco e ocultar completamente as barras superior e inferior.</p>
+        </article>
+      </main>
+
+      <aside class="ur-panel" id="panel" aria-label="Sumário e Caderno">
+        <div class="ur-panel-head">
+          <select class="ur-panel-select" aria-label="Seção do painel">
+            <option value="toc">Sumário (5 partes)</option>
+            <option value="notebook">Caderno de Estudos (2)</option>
+            <option value="bookmarks">Marcadores (1)</option>
+          </select>
+          <button class="ur-icon-btn" id="btn-close-panel" aria-label="Fechar painel">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+        <div class="ur-panel-body">
+          <div class="ur-item"><div class="ur-item-meta">Parte I</div>A cidade de Orã e os primeiros sinais</div>
+          <div class="ur-item" style="border-color:var(--accent);"><div class="ur-item-meta">Parte II · Atual</div>A cidade fechada</div>
+          <div class="ur-item"><div class="ur-item-meta">Parte III</div>O exílio e a rotina do cerco</div>
+          <div class="ur-item"><div class="ur-item-meta">Parte IV</div>O cansaço e a resistência</div>
+          <div class="ur-item"><div class="ur-item-meta">Parte V</div>A abertura das portas</div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Rodapé mínimo integrado -->
+    <footer class="ur-footer">
+      <div class="ur-track" role="progressbar" aria-valuenow="42" aria-valuemin="0" aria-valuemax="100">
+        <div class="ur-track-fill" style="width:42%;"></div>
+        <span class="ur-track-mark" style="left:19%;" title="Nota na Parte I"></span>
+        <span class="ur-track-mark" style="left:42%;" title="Destaque atual"></span>
+        <span class="ur-track-mark" style="left:78%;" title="Marcador na Parte IV"></span>
+      </div>
+      <div class="ur-footer-meta">
+        <span>Parte II · 42%</span>
+        <span>CFI sincronizado</span>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const shell = document.getElementById("shell");
+    const popover = document.getElementById("popover");
+    const panel = document.getElementById("panel");
+    const selBar = document.getElementById("selection-bar");
+    const themeSeg = document.getElementById("theme-seg");
+    const fontSeg = document.getElementById("font-seg");
+    const lhSeg = document.getElementById("lh-seg");
+    const mgSeg = document.getElementById("mg-seg");
+    const rootStyle = document.documentElement.style;
+    const qp = new URLSearchParams(location.search);
+    let fontSize = 18;
+
+    function setTheme(t) {
+      document.documentElement.dataset.readerTheme = t;
+      themeSeg.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.theme === t));
+    }
+    if (qp.get("theme")) setTheme(qp.get("theme"));
+    if (qp.get("appearance") === "1") popover.classList.add("open");
+    if (qp.get("panel")) panel.classList.add("open");
+    if (qp.get("selection") === "1") selBar.classList.add("open");
+    if (qp.get("focus") === "1") shell.classList.add("is-focus");
+
+    themeSeg.addEventListener("click", (e) => { if (e.target.dataset.theme) setTheme(e.target.dataset.theme); });
+    fontSeg.addEventListener("click", (e) => {
+      const f = e.target.dataset.font;
+      if (!f) return;
+      const map = { serif: "var(--font-serif)", sans: "var(--font-sans)", mono: "var(--font-mono)" };
+      rootStyle.setProperty("--epub-font", map[f]);
+      fontSeg.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.font === f));
+    });
+    lhSeg.addEventListener("click", (e) => {
+      if (!e.target.dataset.lh) return;
+      rootStyle.setProperty("--epub-lh", e.target.dataset.lh);
+      lhSeg.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.lh === e.target.dataset.lh));
+    });
+    mgSeg.addEventListener("click", (e) => {
+      if (!e.target.dataset.mg) return;
+      rootStyle.setProperty("--epub-measure", e.target.dataset.mg);
+      mgSeg.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.mg === e.target.dataset.mg));
+    });
+    document.getElementById("btn-fs-dec").onclick = () => { fontSize = Math.max(14, fontSize - 2); rootStyle.setProperty("--epub-size", fontSize + "px"); };
+    document.getElementById("btn-fs-inc").onclick = () => { fontSize = Math.min(26, fontSize + 2); rootStyle.setProperty("--epub-size", fontSize + "px"); };
+    document.getElementById("btn-appearance").onclick = () => { panel.classList.remove("open"); popover.classList.toggle("open"); };
+    document.getElementById("btn-panel").onclick = () => { popover.classList.remove("open"); panel.classList.toggle("open"); };
+    document.getElementById("btn-close-panel").onclick = () => panel.classList.remove("open");
+    document.getElementById("epub-col").addEventListener("click", () => {
+      if (!popover.classList.contains("open")) shell.classList.toggle("is-focus");
+      else popover.classList.remove("open");
+    });
+  </script>
+</body>
+</html>

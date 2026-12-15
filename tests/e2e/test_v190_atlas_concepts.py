@@ -190,7 +190,7 @@ def test_v190_atlas_concepts_crud_rename_and_reverse_navigation(atlas_concepts_s
         knowledge_reqs = []
         page.on("request", lambda req: knowledge_reqs.append(req.url) if "/api/knowledge/" in req.url else None)
 
-        page.goto(base_url, wait_until="networkidle")
+        page.goto(f"{base_url}/classic", wait_until="networkidle")
         assert len(knowledge_reqs) == 0
 
         # 1. Open Atlas main tab -> Empty State

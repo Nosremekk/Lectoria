@@ -144,9 +144,11 @@ def test_phase122_selective_gzip_and_integrity(test_env):
         assert r_html_q0.status_code == 200
         assert "content-encoding" not in r_html_q0.headers
 
-        # 2. CSS e JS versionados
-        css_url = _extract_asset_url(r_html_plain.text, "/static/css/style.css")
-        js_url = _extract_asset_url(r_html_plain.text, "/static/js/app.js")
+        # 2. CSS e JS versionados (interface clássica em /classic)
+        r_classic_plain = client.get("/classic", headers={"Accept-Encoding": "identity"})
+        assert r_classic_plain.status_code == 200
+        css_url = _extract_asset_url(r_classic_plain.text, "/static/css/style.css")
+        js_url = _extract_asset_url(r_classic_plain.text, "/static/js/app.js")
         for url in (css_url, js_url):
             rg = client.get(url, headers={"Accept-Encoding": "gzip"})
             rp = client.get(url, headers={"Accept-Encoding": "identity"})
@@ -311,7 +313,8 @@ def test_phase122_immutable_cache_and_same_version_invalidation(test_env, tmp_pa
         assert r_static_html.headers.get("cache-control") == "no-cache"
 
         # 304 em asset estático versionado via ETag (inclusive fraco W/)
-        app_url = _extract_asset_url(r_home.text, "/static/js/app.js")
+        r_classic = client.get("/classic")
+        app_url = _extract_asset_url(r_classic.text, "/static/js/app.js")
         r_app_gz = client.get(app_url, headers={"Accept-Encoding": "gzip"})
         app_etag = r_app_gz.headers["etag"]
         r_app_304 = client.get(app_url, headers={"If-None-Match": app_etag, "Accept-Encoding": "gzip"})

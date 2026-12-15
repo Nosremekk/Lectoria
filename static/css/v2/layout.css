@@ -1,0 +1,195 @@
+/* Lectoria Biblioteca 2.0 — Estrutura dos Shells (Sidebar 240/64px, Topbar, Main, Drawer) */
+.v2-shell {
+  display: grid;
+  grid-template-columns: var(--v2-sidebar-width) minmax(0, 1fr);
+  grid-template-rows: var(--v2-topbar-height) minmax(0, 1fr);
+  grid-template-areas:
+    "topbar topbar"
+    "sidebar main";
+  min-height: 100vh;
+}
+
+.v2-shell.is-sidebar-collapsed {
+  grid-template-columns: var(--v2-sidebar-collapsed) minmax(0, 1fr);
+}
+
+.v2-topbar {
+  grid-area: topbar;
+  position: sticky;
+  top: 0;
+  z-index: var(--v2-z-sticky);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v2-space-4);
+  height: var(--v2-topbar-height);
+  padding: 0 var(--v2-space-4);
+  background: var(--v2-bg-surface);
+  border-bottom: 1px solid var(--v2-border-subtle);
+}
+
+.v2-topbar-left,
+.v2-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--v2-space-2);
+}
+
+.v2-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--v2-space-2);
+  font-size: var(--v2-text-base);
+  font-weight: 600;
+  color: var(--v2-text-primary);
+  padding: var(--v2-space-1) var(--v2-space-2);
+  border-radius: var(--v2-radius-sm);
+}
+
+.v2-brand-mark {
+  display: inline-flex;
+  color: var(--v2-accent);
+}
+
+.v2-brand-badge {
+  font-size: var(--v2-text-xs);
+  color: var(--v2-text-secondary);
+  padding: 2px 8px;
+  border-radius: var(--v2-radius-pill);
+  background: var(--v2-bg-elevated);
+  border: 1px solid var(--v2-border-subtle);
+}
+
+.v2-sidebar {
+  grid-area: sidebar;
+  position: sticky;
+  top: var(--v2-topbar-height);
+  height: calc(100vh - var(--v2-topbar-height));
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--v2-bg-surface);
+  border-right: 1px solid var(--v2-border-subtle);
+  padding: var(--v2-space-3) var(--v2-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--v2-space-2);
+}
+
+.v2-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v2-nav-divider {
+  height: 1px;
+  background: var(--v2-border-subtle);
+  margin: var(--v2-space-2) var(--v2-space-2);
+}
+
+.v2-nav-group-label {
+  padding: var(--v2-space-1) var(--v2-space-3);
+  font-size: var(--v2-text-xs);
+  font-weight: 600;
+  color: var(--v2-text-muted);
+  white-space: nowrap;
+}
+
+.v2-nav-link {
+  display: flex;
+  align-items: center;
+  gap: var(--v2-space-3);
+  min-height: 40px;
+  padding: 0 var(--v2-space-3);
+  border-radius: var(--v2-radius-sm);
+  color: var(--v2-text-secondary);
+  font-size: var(--v2-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--v2-transition-fast), color var(--v2-transition-fast);
+}
+
+.v2-nav-link:hover {
+  background: var(--v2-bg-elevated);
+  color: var(--v2-text-primary);
+}
+
+.v2-nav-link[aria-current="page"] {
+  background: var(--v2-accent-soft);
+  color: var(--v2-text-primary);
+}
+
+.v2-nav-link[aria-current="page"] .v2-nav-icon {
+  color: var(--v2-accent-text);
+}
+
+.v2-nav-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-shell.is-sidebar-collapsed .v2-nav-text,
+.v2-shell.is-sidebar-collapsed .v2-nav-group-label {
+  display: none;
+}
+
+.v2-shell.is-sidebar-collapsed .v2-nav-link {
+  justify-content: center;
+  padding: 0;
+}
+
+.v2-main {
+  grid-area: main;
+  min-width: 0;
+  padding: var(--v2-space-6);
+  max-width: 1600px;
+  width: 100%;
+}
+
+.v2-main:focus {
+  outline: none;
+}
+
+.v2-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--v2-z-drawer);
+  background: var(--v2-bg-scrim);
+  display: none;
+}
+
+.v2-drawer-backdrop.is-open {
+  display: block;
+}
+
+.v2-bottom-nav {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--v2-bottomnav-height);
+  z-index: var(--v2-z-sticky);
+  background: var(--v2-bg-surface);
+  border-top: 1px solid var(--v2-border-subtle);
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.v2-bottom-nav-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  font-size: var(--v2-text-xs);
+  color: var(--v2-text-secondary);
+}
+
+.v2-bottom-nav-link[aria-current="page"] {
+  color: var(--v2-accent-text);
+}

@@ -56,7 +56,7 @@ def _configure_isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
 
 def _create_synthetic_v12_db(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     """Inicializa um banco SQLite genuíno no schema v12 (sem v13) e semeia dados históricos v1.8.0."""
-    with patch.object(database, "_apply_migration_v13", lambda cur: None):
+    with patch.object(database, "_apply_migration_v13", lambda cur: None), patch.object(database, "_apply_migration_v14", lambda cur: None):
         database.init_db(db_path)
 
     with database.get_db(db_path) as conn:
@@ -157,16 +157,16 @@ def test_migration_v12_to_v13_preserves_data_creates_backup_and_backfills_fts(mo
     database.init_db(db_path)
 
     # 1. Backup automático pré-migração existe e é um banco v12 íntegro
-    bak_path = db_path.with_name("lectoria_pre_migration_v12_to_v13.db.bak")
+    bak_path = db_path.with_name(f"lectoria_pre_migration_v12_to_v{database.SCHEMA_VERSION}.db.bak")
     assert bak_path.exists()
     with sqlite3.connect(str(bak_path)) as bak_conn:
         assert bak_conn.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
         assert bak_conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == 12
 
-    # 2. Banco migrado está na v13, íntegro, sem violações de FK
+    # 2. Banco migrado está na versão atual, íntegro, sem violações de FK
     with database.get_db(db_path) as conn:
         cur = conn.cursor()
-        assert cur.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == 13
+        assert cur.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == database.SCHEMA_VERSION
         assert cur.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
         assert cur.execute("PRAGMA foreign_key_check;").fetchall() == []
         assert str(cur.execute("PRAGMA journal_mode;").fetchone()[0]).lower() == "wal"
@@ -212,7 +212,7 @@ def test_migration_empty_db_and_idempotent_v13_init(monkeypatch, tmp_path):
     database.init_db(db_path)
 
     with database.get_db(db_path) as conn:
-        assert conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == 13
+        assert conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == database.SCHEMA_VERSION
         assert conn.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
 
     # Reexecução repetida de init_db não gera backup indevido nem falha
@@ -245,7 +245,7 @@ def test_migration_interrupted_and_disk_full_rollback_safely(monkeypatch, tmp_pa
     # 2. Tentativa subsequente normal completa v13 com sucesso
     database.init_db(db_path)
     with sqlite3.connect(str(db_path)) as conn:
-        assert conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == 13
+        assert conn.execute("SELECT MAX(version) FROM schema_migrations;").fetchone()[0] == database.SCHEMA_VERSION
         assert conn.execute("PRAGMA integrity_check;").fetchone()[0] == "ok"
 
 

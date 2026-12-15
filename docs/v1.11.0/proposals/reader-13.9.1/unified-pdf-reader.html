@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-reader-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Proposta Unificada — Leitor PDF (Fase 13.9.1)</title>
+  <link rel="stylesheet" href="unified-reader.css">
+</head>
+<body>
+  <div class="ur-shell" id="shell">
+    <!-- Barra superior plana e discreta (Voltar, Título curto, 3 ações SVG finas) -->
+    <header class="ur-topbar" id="topbar">
+      <div class="ur-topbar-left">
+        <button class="ur-icon-btn" title="Voltar à obra" aria-label="Voltar">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        </button>
+        <span class="ur-title">Eletrônica: volume 2</span>
+        <span class="ur-subtitle">· Cap. 6</span>
+      </div>
+      <div class="ur-topbar-actions">
+        <button class="ur-icon-btn" id="btn-search" title="Buscar no documento" aria-label="Buscar">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button class="ur-icon-btn" id="btn-panel" title="Sumário e Caderno" aria-label="Sumário e Caderno">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
+        </button>
+        <button class="ur-icon-btn" id="btn-more" title="Aparência e ferramentas" aria-label="Aparência e ferramentas">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Barra ancorada sob demanda: Modo Estudo / Caneta (zero sombra, zero bloqueio do centro) -->
+    <div class="ur-pen-bar" id="pen-bar" role="toolbar" aria-label="Ferramentas de anotação">
+      <span class="ur-pen-label">Estudo</span>
+      <button class="ur-icon-btn active" title="Caneta vetorial" aria-label="Caneta">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+      </button>
+      <button class="ur-icon-btn" title="Marca-texto" aria-label="Marca-texto">
+        <svg class="ic" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+      </button>
+      <button class="ur-icon-btn" title="Borracha" aria-label="Borracha">
+        <svg class="ic" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/></svg>
+      </button>
+      <span class="ur-pen-sep"></span>
+      <button class="ur-swatch active" style="background:#2b59c3;" aria-label="Cor azul"></button>
+      <button class="ur-swatch" style="background:#b85334;" aria-label="Cor terracota"></button>
+      <button class="ur-swatch" style="background:#2e2b27;" aria-label="Cor grafite"></button>
+      <span class="ur-pen-sep"></span>
+      <button class="ur-icon-btn" title="Desfazer" aria-label="Desfazer">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+      </button>
+      <button class="ur-icon-btn" id="btn-close-pen" title="Sair do modo caneta" aria-label="Fechar modo caneta">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Popover único de Aparência e Ferramentas -->
+    <div class="ur-popover" id="popover" role="dialog" aria-label="Aparência e ferramentas">
+      <div>
+        <div class="ur-pop-label">Tema do leitor</div>
+        <div class="ur-seg" id="theme-seg">
+          <button data-theme="light">Claro</button>
+          <button data-theme="sepia">Sépia</button>
+          <button data-theme="dark" class="active">Escuro</button>
+        </div>
+      </div>
+      <div>
+        <div class="ur-pop-label">Ajuste da página PDF</div>
+        <div class="ur-seg">
+          <button class="active">Largura</button>
+          <button>Página</button>
+          <button>100%</button>
+        </div>
+      </div>
+      <div class="ur-row-ctrl">
+        <span>Modo Estudo / Caneta</span>
+        <button class="ur-step-btn" id="btn-toggle-pen">Ativar</button>
+      </div>
+      <div class="ur-row-ctrl">
+        <span>Camadas de anotação</span>
+        <button class="ur-step-btn">Minhas + Públicas</button>
+      </div>
+    </div>
+
+    <!-- Área de leitura + Painel recolhível -->
+    <div class="ur-workspace">
+      <main class="ur-stage" id="stage">
+        <article class="ur-pdf-page" id="pdf-page">
+          <span class="ur-margin-dot" title="Nota ancorada na margem"></span>
+          <svg class="ur-svg-layer" viewBox="0 0 1000 1200" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M 88 228 Q 310 222 590 228" stroke="#2b59c3" stroke-width="3.2" fill="none" stroke-linecap="round" opacity="0.72"/>
+          </svg>
+          <h1>Capítulo 6 — Amplificadores Operacionais e Realimentação</h1>
+          <p>Em circuitos com realimentação negativa, <span class="ur-hl">o ganho em malha fechada depende prioritariamente da relação entre os resistores externos</span>, reduzindo a sensibilidade a variações térmicas do amplificador.</p>
+          <div class="ur-pdf-figure">
+            <strong>Figura 6.4 — Amplificador Inversor com Terra Virtual</strong>
+            <div style="margin-top:8px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;font-family:var(--font-mono);font-size:11.5px;color:#0f172a;">
+              Av = Vout / Vin = -Rf / Rin &nbsp;|&nbsp; Zin ≈ Rin &nbsp;|&nbsp; V- ≈ 0 V
+            </div>
+            <div class="ur-pdf-figure-caption">Diagramas e fotos permanecem com cores originais nos temas Claro, Sépia e Escuro.</div>
+          </div>
+          <p>A camada de destaques e traços vetoriais utiliza coordenadas normalizadas <code>[0.0..1.0]</code> vinculadas diretamente ao container da página. Ao aplicar pinch-to-zoom nativo no navegador ou alterar o ajuste de largura no PDF.js, traços e marcações permanecem alinhados sem desvio geométrico.</p>
+          <p>Toque no centro da página para ocultar topo e rodapé (modo foco). Em tablets com caneta, a detecção de <code>pointerType === 'pen'</code> ativa o traço com rejeição de palma, mantendo o dedo livre para rolar ou aplicar pinça.</p>
+          <div class="ur-folio">128</div>
+        </article>
+      </main>
+
+      <aside class="ur-panel" id="panel" aria-label="Painel de estudo">
+        <div class="ur-panel-head">
+          <select class="ur-panel-select" id="panel-select" aria-label="Seção do painel">
+            <option value="notebook">Caderno de Estudos (3)</option>
+            <option value="toc">Sumário do PDF</option>
+            <option value="bookmarks">Marcadores (2)</option>
+            <option value="search">Buscar no texto</option>
+          </select>
+          <button class="ur-icon-btn" id="btn-close-panel" aria-label="Fechar painel">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+        <div class="ur-panel-body" id="panel-body">
+          <div class="ur-item">
+            <div class="ur-item-meta">Pág. 128 · Destaque · Privado</div>
+            o ganho em malha fechada depende prioritariamente da relação entre os resistores externos
+          </div>
+          <div class="ur-item">
+            <div class="ur-item-meta">Pág. 128 · Nota · Privada</div>
+            Conferir limite de slew rate na página 134 e vincular ao conceito no Atlas.
+          </div>
+          <div class="ur-item">
+            <div class="ur-item-meta">Pág. 128 · Desenho vetorial · Privado</div>
+            1 traço salvo em coordenadas normalizadas [0..1].
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Rodapé mínimo integrado (progresso fino terracota + marcadores no trilho) -->
+    <footer class="ur-footer" id="footer">
+      <div class="ur-track" role="progressbar" aria-valuenow="26" aria-valuemin="0" aria-valuemax="100">
+        <div class="ur-track-fill" style="width:26%;"></div>
+        <span class="ur-track-mark" style="left:11%;" title="Nota na pág. 55"></span>
+        <span class="ur-track-mark" style="left:26%;" title="Anotações na pág. 128"></span>
+        <span class="ur-track-mark" style="left:64%;" title="Marcador na pág. 320"></span>
+      </div>
+      <div class="ur-footer-meta">
+        <span>Pág. 128 de 500 · 26%</span>
+        <span id="vp-status">Largura · Salvo</span>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const shell = document.getElementById("shell");
+    const penBar = document.getElementById("pen-bar");
+    const panel = document.getElementById("panel");
+    const popover = document.getElementById("popover");
+    const themeSeg = document.getElementById("theme-seg");
+    const vpStatus = document.getElementById("vp-status");
+    const qp = new URLSearchParams(location.search);
+
+    function setTheme(t) {
+      document.documentElement.dataset.readerTheme = t;
+      themeSeg.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.theme === t));
+    }
+    if (qp.get("theme")) setTheme(qp.get("theme"));
+    if (qp.get("pen") === "1") penBar.classList.add("open");
+    if (qp.get("panel")) panel.classList.add("open");
+    if (qp.get("focus") === "1") shell.classList.add("is-focus");
+
+    themeSeg.addEventListener("click", (e) => {
+      if (e.target.dataset.theme) setTheme(e.target.dataset.theme);
+    });
+    document.getElementById("btn-more").onclick = () => popover.classList.toggle("open");
+    document.getElementById("btn-panel").onclick = () => { popover.classList.remove("open"); panel.classList.toggle("open"); };
+    document.getElementById("btn-close-panel").onclick = () => panel.classList.remove("open");
+    document.getElementById("btn-toggle-pen").onclick = () => { popover.classList.remove("open"); penBar.classList.toggle("open"); };
+    document.getElementById("btn-close-pen").onclick = () => penBar.classList.remove("open");
+
+    // Toque no centro alterna modo foco
+    document.getElementById("pdf-page").addEventListener("click", () => {
+      if (!popover.classList.contains("open")) shell.classList.toggle("is-focus");
+      else popover.classList.remove("open");
+    });
+
+    // Demonstração de convivência com zoom nativo (visualViewport)
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", () => {
+        const s = window.visualViewport.scale || 1;
+        if (s > 1.05) shell.classList.add("is-focus");
+        vpStatus.textContent = s > 1.05 ? `Zoom ${Math.round(s * 100)}%` : "Largura · Salvo";
+      });
+    }
+  </script>
+</body>
+</html>

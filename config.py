@@ -65,7 +65,7 @@ load_env_file()
 
 # Nome da aplicação
 APP_NAME = os.getenv("LECTORIA_APP_NAME", "Lectoria")
-APP_VERSION = "1.10.0"
+APP_VERSION = "1.11.0"
 
 # Diretório onde os arquivos PDF da biblioteca padrão ficam armazenados
 LIBRARY_DIR = Path(
@@ -91,6 +91,23 @@ COVERS_DIR = Path(
 BACKUPS_DIR = Path(
     os.getenv("LECTORIA_BACKUPS_DIR", str(STORAGE_ROOT / "backups"))
 ).expanduser().resolve()
+
+# Diretório dedicado para bibliotecas gerenciadas e uploads web (Fase 13.8 — gravável sob hardening RO)
+IMPORTS_DIR = Path(
+    os.getenv("LECTORIA_IMPORTS_DIR", str(DATA_DIR / "imports"))
+).expanduser().resolve()
+
+try:
+    MAX_UPLOAD_FILE_BYTES = max(1, int(os.getenv("LECTORIA_MAX_UPLOAD_MB", "250"))) * 1024 * 1024
+except ValueError:
+    MAX_UPLOAD_FILE_BYTES = 250 * 1024 * 1024
+
+try:
+    MIN_FREE_DISK_BYTES = max(16, int(os.getenv("LECTORIA_MIN_FREE_DISK_MB", "256"))) * 1024 * 1024
+except ValueError:
+    MIN_FREE_DISK_BYTES = 256 * 1024 * 1024
+
+MAX_IMPORT_CONCURRENCY = 1
 
 # Rede e escuta HTTP
 HOST = os.getenv("LECTORIA_HOST", "0.0.0.0")
@@ -207,6 +224,11 @@ def is_trusted_proxy_ip(
 
 
 SECURE_COOKIES_MODE = parse_secure_cookies_mode(os.getenv("LECTORIA_SECURE_COOKIES"))
+
+# Chave opcional da Google Books API (DEC-04) — nunca registrar em logs ou respostas HTTP
+GOOGLE_BOOKS_API_KEY: str = (os.getenv("LECTORIA_GOOGLE_BOOKS_API_KEY") or "").strip()
+# Backoff persistente padrão diante de HTTP 429 no Google Books (24 horas, DEC-04)
+GOOGLE_BOOKS_429_COOLDOWN_SECONDS: int = 86400
 FORWARDED_ALLOW_IPS_RAW = os.getenv(
     "LECTORIA_FORWARDED_ALLOW_IPS",
     os.getenv("FORWARDED_ALLOW_IPS", DEFAULT_FORWARDED_ALLOW_IPS),
@@ -218,7 +240,7 @@ HSTS_ENABLED = parse_bool_env("LECTORIA_HSTS_ENABLED", os.getenv("LECTORIA_HSTS_
 
 def ensure_runtime_directories() -> None:
     """Garante a existência dos diretórios locais essenciais para execução."""
-    for directory in (LIBRARY_DIR, DATA_DIR, COVERS_DIR, BACKUPS_DIR):
+    for directory in (LIBRARY_DIR, DATA_DIR, COVERS_DIR, BACKUPS_DIR, IMPORTS_DIR):
         directory.mkdir(parents=True, exist_ok=True)
 
 

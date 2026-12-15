@@ -337,6 +337,8 @@ def test_v180_pdf_collaborative_two_users_e2e(pdf_collab_server):
             assert page_b.locator("#single-public-drawing-layer path.public-drawing-stroke").count() >= 1
 
             # --- 11, 12 & 17. Controle de visualização: 'mine' mantém desenho de Bob e oculta público de Alice; 'hidden' oculta tudo sem mudar o DB ---
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.select_option("#layer-view-mode-select", "mine")
             page_b.wait_for_timeout(400)
             assert page_b.locator("#single-public-drawing-layer path.public-drawing-stroke").count() == 0
@@ -358,6 +360,7 @@ def test_v180_pdf_collaborative_two_users_e2e(pdf_collab_server):
             # Volta para 'all_visible'
             page_b.select_option("#layer-view-mode-select", "all_visible")
             page_b.wait_for_timeout(400)
+            page_b.keyboard.press("Escape")
             assert page_b.locator("#single-public-drawing-layer path.public-drawing-stroke").count() >= 1
 
             # Bob clica em Limpar Página -> remove apenas o desenho próprio de Bob, desenho público de Alice continua lá
@@ -369,7 +372,10 @@ def test_v180_pdf_collaborative_two_users_e2e(pdf_collab_server):
             # --- 13 & 14. Zoom e redimensionamento preservam geometria do SVG (viewBox isotrópico) ---
             vb_before = page_b.get_attribute("#single-public-drawing-layer", "viewBox")
             path_d_before = page_b.get_attribute("#single-public-drawing-layer path.public-drawing-stroke", "d")
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.click("#btn-zoom-in")
+            page_b.keyboard.press("Escape")
             page_b.wait_for_timeout(500)
             vb_after_zoom = page_b.get_attribute("#single-public-drawing-layer", "viewBox")
             path_d_after_zoom = page_b.get_attribute("#single-public-drawing-layer path.public-drawing-stroke", "d")
@@ -384,7 +390,10 @@ def test_v180_pdf_collaborative_two_users_e2e(pdf_collab_server):
             page_b.wait_for_timeout(400)
 
             # --- 16 & 20. Alice cria destaque público via modo Marca-texto e abre popover com autoria + botão Leitura Coletiva ---
+            page_a.click("#btn-reader-more")
+            page_a.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_a.click("#btn-tool-highlight")
+            page_a.click("#btn-reader-more")
             page_a.wait_for_timeout(200)
             # Seleciona texto no textLayer via Range e dispara mouseup
             page_a.evaluate("""() => {
@@ -417,7 +426,10 @@ def test_v180_pdf_collaborative_two_users_e2e(pdf_collab_server):
             page_b.click("#btn-close-hl-popover")
 
             # --- 15. Rolagem contínua preserva ambas as camadas ---
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.click("#btn-mode-continuous")
+            page_b.keyboard.press("Escape")
             page_b.wait_for_selector("#continuous-wrapper #page-slot-1 .public-drawing-layer path.public-drawing-stroke", timeout=10000)
             assert page_b.locator("#continuous-wrapper #page-slot-1 .highlight-box.highlight-public-other").count() >= 1
 
@@ -427,9 +439,12 @@ def test_v180_pdf_collaborative_two_users_e2e(pdf_collab_server):
             assert page_b.locator("#drawer-items-list .annotation-item").count() >= 2
 
             # --- 20. Leitura Coletiva v1.7.0 no PDF continua funcionando ---
+            page_b.click("#btn-reader-more")
+            page_b.wait_for_selector("#reader-more-popover.open", timeout=5000)
             page_b.click("#btn-mode-single")
             page_b.wait_for_selector("#single-text-layer span", timeout=10000)
             page_b.click("#btn-tool-read")
+            page_b.click("#btn-reader-more")
             page_b.evaluate("""() => {
                 const span = document.querySelector('#single-text-layer span');
                 const range = document.createRange();

@@ -1,0 +1,25 @@
+/* Lectoria Biblioteca 2.0 — Utilitários Enxutos */
+.v2-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.v2-row {
+  display: flex;
+  align-items: center;
+  gap: var(--v2-space-2);
+  flex-wrap: wrap;
+}
+
+.v2-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v2-space-4);
+}

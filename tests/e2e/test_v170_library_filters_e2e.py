@@ -212,7 +212,7 @@ def test_e2e_library_filters_isolated_combined_clear_and_mobile(filters_e2e_serv
             ]
         )
         page = context.new_page()
-        page.goto(base_url, wait_until="networkidle")
+        page.goto(f"{base_url}/classic", wait_until="networkidle")
 
         # Abre a aba Biblioteca / Acervo
         page.locator("#tab-nav-library").click()

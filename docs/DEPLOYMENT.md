@@ -140,3 +140,27 @@ python3 scripts/backup.py \
 3. Restaure a biblioteca original de livros PDF/EPUB em `/caminho/books` (montada como `:ro`) a partir da cópia externa do administrador.
 4. Restaure o snapshot mais recente (`lectoria.db` + capas) com `scripts/backup.py --restore <snapshot> --target-dir /caminho/data`.
 5. Ajuste permissões `1000:1000` em `data/` e `backups/` (se usando bind mounts) e suba o container (`docker compose up -d`), validando `/api/health`, login e abertura de um PDF e um EPUB.
+
+---
+
+## 6. Proxy Reverso e Acesso Privado (Opcional)
+
+O **Lectoria** não depende de nenhum proxy reverso específico nem de redes privadas específicas (como Tailscale ou Caddy). A aplicação funciona de forma autônoma em `127.0.0.1:8765` (ou na rede local) e pode ser publicada atrás de qualquer proxy reverso compatível com HTTP/1.1, HTTP/2 e requisições `Range` / `206 Partial Content` (ex.: Nginx, Caddy, Traefik, HAProxy).
+
+### Requisitos Genéricos para Proxy Reverso
+Ao posicionar o Lectoria atrás de um proxy reverso HTTPS, garanta:
+- **Preservação de `Range` / `206 Partial Content`** e `Accept-Ranges: bytes` (essencial para o carregamento em blocos de 512 KiB do PDF.js).
+- **Sem bufferização de resposta em streaming** (ex.: `flush_interval -1` no Caddy ou `proxy_buffering off` no Nginx) e sem compressão gzip/brotli forçada sobre `application/pdf`.
+- **Encaminhamento de cabeçalhos**: `Host`, `X-Real-IP` e `X-Forwarded-Proto`.
+- **Menor privilégio**: executar o proxy como usuário não-root com bind explícito apenas nas interfaces desejadas.
+
+> [!NOTE]
+> A documentação da topologia particular de acesso privado do proprietário (Caddy dedicado sobre interface Tailscale na VPS) encontra-se separada em [docs/v1.11.0/21-caddy-tailscale-production-migration.md](v1.11.0/21-caddy-tailscale-production-migration.md) e não constitui requisito de instalação do projeto open source.
+
+---
+
+## 9. Migração para `v1.11.0` (`Schema SQLite 13 → 15`) e Rollback
+
+- **Migração automática:** ao iniciar a imagem `v1.11.0`, o Lectoria executa automaticamente as migrações idempotentes `v14` (modelo bibliográfico `works`, `editions`, `authors`, `series`, `publishers`, `libraries`) e `v15` (`bibliographic_change_history`, `cover_history`, `import_jobs`, permissões por fonte), realizando backfill conservador `1:1` que preserva integralmente `books.id`, progresso de leitura, destaques, notas, desenhos, marcadores, Atlas e clubes.
+- **Backup obrigatório pré-upgrade:** antes de atualizar de `v1.10.0` para `v1.11.0`, gere um backup consistente do SQLite (`sqlite3 /path/to/data/lectoria.db ".backup /path/to/pre_v1110.db"`) e uma cópia das capas (`/path/to/data/covers/`).
+- **Procedimento de rollback:** em caso de necessidade de retorno para `v1.10.0`, pare o container, restaure o backup `schema 13` (`lectoria.db`), fixe a imagem anterior por digest/tag (`ghcr.io/nosremekk/lectoria:1.10.0`) e reinicie o serviço. Os arquivos originais de livros (`/app/books:ro`) nunca são modificados pelo upgrade.
