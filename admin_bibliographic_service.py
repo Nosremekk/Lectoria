@@ -684,6 +684,100 @@ def batch_update_bibliographic(
         }
 
 
+def apply_curation_batch_proposals(
+    proposals: List[Dict[str, Any]],
+    admin_user_id: Optional[int],
+    batch_id: str = "manual_batch",
+    dry_run: bool = True,
+    respect_manual_locks: bool = True,
+) -> Dict[str, Any]:
+    """
+    Prévia (`dry_run=True`) ou aplicação transacional reversível (`dry_run=False`)
+    de propostas heterogêneas por obra (com proveniência, confiança e respeito estrito
+    a `manual_lock_fields`). Genérico e reutilizável para curadoria assistida.
+    """
+    if not proposals:
+        return {
+            "batch_id": batch_id,
+            "dry_run": dry_run,
+            "affected_count": 0,
+            "skipped_count": 0,
+            "preview": [],
+            "history_ids": [],
+        }
+
+    safe_batch = re.sub(r"[^a-zA-Z0-9._-]", "_", str(batch_id or "manual_batch"))[:64]
+    preview: List[Dict[str, Any]] = []
+    history_ids: List[str] = []
+    skipped_count = 0
+
+    with get_db() as conn:
+        for item in proposals:
+            bid = str(item.get("book_id") or "").strip()
+            raw_changes = item.get("changes") or {}
+            if not bid or not isinstance(raw_changes, dict) or not raw_changes:
+                skipped_count += 1
+                continue
+
+            before = _snapshot_book_bib(conn, bid)
+            if not before:
+                skipped_count += 1
+                continue
+
+            existing_locks = set(before.get("locked_fields") or [])
+            effective_changes: Dict[str, Any] = {}
+            skipped_locked: List[str] = []
+            diff: Dict[str, Dict[str, Any]] = {}
+
+            for field, new_val in raw_changes.items():
+                if respect_manual_locks and field in existing_locks and not item.get("override_locks"):
+                    skipped_locked.append(field)
+                    continue
+                old_val = before.get(field)
+                if old_val != new_val:
+                    effective_changes[field] = new_val
+                    diff[field] = {"before": old_val, "after": new_val}
+
+            entry = {
+                "book_id": bid,
+                "current_title": before.get("title"),
+                "changes": diff,
+                "skipped_locked_fields": skipped_locked,
+                "provenance": item.get("provenance") or {},
+                "confidence": item.get("confidence"),
+            }
+
+            if not effective_changes:
+                skipped_count += 1
+                preview.append(entry)
+                continue
+
+            if not dry_run:
+                res = _apply_single_book_update_in_conn(
+                    conn,
+                    bid,
+                    effective_changes,
+                    admin_user_id,
+                    action=f"curation_batch:{safe_batch}",
+                    lock_edited_fields=bool(item.get("lock_edited_fields", True)),
+                )
+                if res:
+                    history_ids.append(res["history_id"])
+                    entry["history_id"] = res["history_id"]
+
+            preview.append(entry)
+
+    affected = sum(1 for p in preview if p["changes"])
+    return {
+        "batch_id": safe_batch,
+        "dry_run": dry_run,
+        "affected_count": affected,
+        "skipped_count": skipped_count,
+        "preview": preview,
+        "history_ids": history_ids,
+    }
+
+
 def list_bibliographic_history(limit: int = 50, offset: int = 0) -> Dict[str, Any]:
     limit = max(1, min(int(limit or 50), 200))
     offset = max(0, int(offset or 0))
