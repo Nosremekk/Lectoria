@@ -96,6 +96,26 @@ Salvo exclusivamente fora do repositório em `~/lectoria_curation/batch_01_propo
 
 ---
 
-## 5. Próximo Passo (Gate de Aprovação)
+## 5. Balanço Quantitativo Final — Antes × Depois (Fase 13.10 Concluída)
 
-**Aguardando revisão e aprovação expressa do proprietário sobre os Lotes 2, 3 e 4 antes de aplicá-los no staging.**
+Após aplicação dos **Lotes 1 (`18`), 2 (`30`), 3 (`59`), 4 (`19/19` capas extraídas com `0` erros: `11` nativas via `extract-pdf-page` + `8` renderizadas via `pdftoppm` em `120 dpi` e publicadas via `/upload` com derivados WebP e `cover_history`) e varredura residual de alta confiança (`8` obras)**:
+
+| Indicador (Acervo Ativo = `193` obras) | Baseline (`pre_p1310`) | Pós-Curadoria (Fase 13.10) | Evolução |
+| :--- | :---: | :---: | :---: |
+| **Obras sem categoria principal** | `89` (`46,1%`) | **`0` (`0,0%`)** | **`-89` (`-100,0%`)** |
+| **Títulos em CAIXA ALTA / minúsculas / slug** | `10` (`5,2%`) | **`0` (`0,0%`)** | **`-10` (`-100,0%`)** |
+| **Autores inválidos / softwares de diagramação** | `17` (`8,8%`) | **`4` (`2,1%`)** *(4 siglas legadas preservadas sem suposição)* | **`-13` (`-76,5%`)** |
+| **Autores ausentes** | `47` (`24,4%`) | **`26` (`13,5%`)** *(sem inventar autoria não confirmada)* | **`-21` (`-44,7%`)** |
+| **Volumes vinculados a séries (sem fusão)** | `24` (`12` séries) | **`56` (`21` séries)** | **`+32` volumes (`+133,3%`)** |
+| **Capas reais (`extracted` + `custom`)** | `162` (`83,9%`) | **`181` (`93,8%`)** | **`+19` capas reais** |
+| **Capas `fallback` (editorial)** | `31` (`16,1%`) | **`12` (`6,2%`)** *(8 PDFs de texto puro + 4 casos ambíguos preservados)* | **`-19` (`-61,3%`)** |
+| **Histórico reversível gravado** | `0` | **`119` bibliográficos + `19` de capas** | 100% reversível |
+| **Integridade & Dados Pessoais** | `193` livros · `62` prog. · `1` hl · `22` notas · `28` des. | **100% preservados**, `integrity=ok`, `fk=0`, `sessions=0` | Zero perda |
+
+### 5.1 Política de Preservação de Originais e Exportação Opcional
+- Todos os arquivos originais no mount `:ro` permanecem **100% intocados** (zero reescrita em PDFs/EPUBs originais).
+- A eventual exportação de metadados para sidecars, manifestos portáveis ou cópias derivadas com Info/XMP/EPUB corrigidos permanece **estritamente opcional e não autorizada** nesta etapa.
+- Evidências visuais reais da biblioteca e fichas curadas salvas exclusivamente fora do Git em `~/lectoria_screenshots/p1310_curation/` (`4` capturas auditadas).
+- Checkpoints preservados no staging: `pre_p1310.db` e `pre_p1310_batches_2_4.db`. Produção (`lectoria` `v1.10.0` + `lectoria-proxy.service`) intocada e saudável.
+
+**Fase 13.10 concluída. Aguardando autorização do proprietário para iniciar a Fase 13.11 (Integração, Polimento e Validação Final).**
