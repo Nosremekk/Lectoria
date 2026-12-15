@@ -259,7 +259,9 @@ def test_pdf_200_pages_no_involuntary_jump(e2e_server, browser_instance):
     page_slow = page.evaluate("() => parseInt(document.getElementById('page-num-input').value, 10)")
     assert page_slow <= 3, f"Avanço anormal de página em rolagem curta: {page_slow}"
 
-    # 4. Navegação direta para a página 80 (meio do documento)
+    # 4. Navegação direta para a página 80 (meio do documento) via popover Mais Opções (Fase 13.9)
+    page.click("#btn-reader-more")
+    page.wait_for_selector("#reader-more-popover.open", timeout=5000)
     page.fill("#page-num-input", "80")
     page.press("#page-num-input", "Enter")
     page.wait_for_timeout(500)
@@ -270,6 +272,7 @@ def test_pdf_200_pages_no_involuntary_jump(e2e_server, browser_instance):
 
     # 5. Alterna Zoom (Zoom In) e verifica que a página se mantém por volta de 80
     page.click("#btn-zoom-in")
+    page.click("#btn-reader-more")
     page.wait_for_timeout(800)
     page_after_zoom = page.evaluate("() => parseInt(document.getElementById('page-num-input').value, 10)")
     assert 78 <= page_after_zoom <= 82, f"Salto indevido de página após zoom: {page_after_zoom}"
@@ -522,10 +525,11 @@ def test_epub_navigation_toc_and_theming(e2e_server, browser_instance):
     page.wait_for_selector("#epub-viewer iframe", state="attached", timeout=12000)
     page.wait_for_timeout(600)
 
-    # 1. Verifica controles visíveis de EPUB
+    # 1. Verifica controles visíveis de EPUB (consolidados no popover de Aparência na Fase 13.9)
+    page.click("#btn-reader-appearance")
+    page.wait_for_selector("#reader-appearance-popover.open", timeout=5000)
     assert page.is_visible("#epub-header-tools")
     assert page.is_visible("#btn-epub-font-larger")
-    assert page.is_visible("#btn-epub-theme-sepia")
 
     # 2. Testa aumento de fonte
     font_size_before = page.locator("#epub-font-size-label").inner_text()
@@ -535,12 +539,14 @@ def test_epub_navigation_toc_and_theming(e2e_server, browser_instance):
     assert font_size_after != font_size_before
 
     # 3. Testa aplicação de Tema Sépia
-    page.click("#btn-epub-theme-sepia")
+    page.click('[data-reader-theme-opt="sepia"]')
     page.wait_for_timeout(200)
     theme_attr = page.evaluate("() => document.documentElement.getAttribute('data-theme')")
     assert theme_attr == "sepia"
 
-    # 4. Testa Sumário (TOC)
+    # 4. Testa Sumário (TOC — consolidado no popover Mais Opções na Fase 13.11)
+    page.click("#btn-reader-more")
+    page.wait_for_selector("#reader-more-popover.open", timeout=5000)
     page.click("#btn-epub-toc")
     page.wait_for_timeout(300)
     assert page.is_visible("#toc-drawer")
@@ -610,7 +616,9 @@ def test_pdf_single_page_navigation_scroll_reset(e2e_server, browser_instance):
     page.wait_for_selector("#reader-viewport", state="visible", timeout=10000)
     page.wait_for_timeout(600)
 
-    # 1. Garante modo página única
+    # 1. Garante modo página única (controles consolidados em #reader-more-popover na Fase 13.9)
+    page.click("#btn-reader-more")
+    page.wait_for_selector("#reader-more-popover.open", timeout=5000)
     page.click("#btn-mode-single")
     page.wait_for_timeout(300)
 
@@ -646,6 +654,7 @@ def test_pdf_single_page_navigation_scroll_reset(e2e_server, browser_instance):
     # 6. Salto direto para a página 5 via input
     page.fill("#page-num-input", "5")
     page.press("#page-num-input", "Enter")
+    page.click("#btn-reader-more")
     page.wait_for_timeout(600)
 
     current_page = page.evaluate("() => document.getElementById('page-num-input').value")
@@ -677,7 +686,9 @@ def test_pdf_continuous_view_smooth_navigation_and_zoom_preservation(e2e_server,
     page.wait_for_selector("#reader-viewport", state="visible", timeout=10000)
     page.wait_for_timeout(500)
 
-    # 1. Ativa o modo contínuo
+    # 1. Ativa o modo contínuo (via #reader-more-popover na Fase 13.9)
+    page.click("#btn-reader-more")
+    page.wait_for_selector("#reader-more-popover.open", timeout=5000)
     page.click("#btn-mode-continuous")
     page.wait_for_selector("#continuous-wrapper", state="visible", timeout=5000)
     page.wait_for_timeout(400)
@@ -705,6 +716,7 @@ def test_pdf_continuous_view_smooth_navigation_and_zoom_preservation(e2e_server,
 
     # 4. Diminui o zoom
     page.click("#btn-zoom-out")
+    page.click("#btn-reader-more")
     page.wait_for_timeout(600)
     page_after_zoom_out = page.evaluate("() => document.getElementById('page-num-input').value")
     assert page_after_zoom_out == "4", f"Após zoom out, a página ativa deveria continuar sendo 4, mas foi {page_after_zoom_out}"
