@@ -1,0 +1,452 @@
+/* Lectoria Fase 13.9.1 — Proposta Unificada Definitiva (CSS Editorial Minimalista) */
+:root,
+[data-reader-theme="dark"] {
+  --bg-canvas: #141311;
+  --bg-chrome: #181714;
+  --bg-panel: #1c1a17;
+  --bg-subtle: #24211d;
+  --border: rgba(234, 229, 220, 0.09);
+  --border-strong: rgba(234, 229, 220, 0.18);
+  --text: #eae5dc;
+  --text-muted: #9a9285;
+  --accent: #c45d3b;
+  --accent-bg: rgba(196, 93, 59, 0.14);
+  --epub-bg: #161513;
+  --epub-ink: #e5dfd5;
+  --pdf-paper: #efeae0;
+  --pdf-ink: #1b1916;
+  --mark-note: #d4943a;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+[data-reader-theme="sepia"] {
+  --bg-canvas: #e9decb;
+  --bg-chrome: #efe5d4;
+  --bg-panel: #f4ecde;
+  --bg-subtle: #e4d7c1;
+  --border: rgba(58, 44, 27, 0.12);
+  --border-strong: rgba(58, 44, 27, 0.24);
+  --text: #34281a;
+  --text-muted: #6f5d47;
+  --accent: #a64628;
+  --accent-bg: rgba(166, 70, 40, 0.12);
+  --epub-bg: #f3ead8;
+  --epub-ink: #2f2417;
+  --pdf-paper: #f4ead6;
+  --pdf-ink: #2c2216;
+  --mark-note: #b56e1e;
+}
+
+[data-reader-theme="light"] {
+  --bg-canvas: #efece6;
+  --bg-chrome: #f8f6f1;
+  --bg-panel: #ffffff;
+  --bg-subtle: #ece8e0;
+  --border: rgba(28, 27, 24, 0.10);
+  --border-strong: rgba(28, 27, 24, 0.22);
+  --text: #1c1b18;
+  --text-muted: #6e685e;
+  --accent: #9e3b24;
+  --accent-bg: rgba(158, 59, 36, 0.10);
+  --epub-bg: #fbfaf7;
+  --epub-ink: #1c1b18;
+  --pdf-paper: #fcfbf8;
+  --pdf-ink: #1c1b18;
+  --mark-note: #b4691a;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  background: var(--bg-canvas);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+svg.ic {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex-shrink: 0;
+}
+
+/* Shell plano e silencioso */
+.ur-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  position: relative;
+}
+
+/* Barra superior plana (44px) */
+.ur-topbar {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--border);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  z-index: 20;
+}
+.ur-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.ur-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ur-subtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ur-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.ur-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.ur-icon-btn:hover { background: var(--bg-subtle); color: var(--text); }
+.ur-icon-btn.active { background: var(--accent-bg); color: var(--accent); }
+
+/* Barra ancorada do Modo Estudo / Caneta (40px, sob demanda) */
+.ur-pen-bar {
+  display: none;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  z-index: 18;
+}
+.ur-pen-bar.open { display: flex; }
+.ur-pen-sep { width: 1px; height: 18px; background: var(--border-strong); margin: 0 4px; }
+.ur-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transition: transform 0.12s ease;
+}
+.ur-swatch.active { border-color: var(--text); transform: scale(1.1); }
+.ur-pen-label { font-size: 12px; color: var(--text-muted); margin-right: 4px; }
+
+/* Área central + painel lateral recolhível */
+.ur-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+.ur-stage {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 20px 32px;
+}
+
+/* Página PDF (preserva imagens sem inversão cromática) */
+.ur-pdf-page {
+  width: min(700px, 100%);
+  background: var(--pdf-paper);
+  color: var(--pdf-ink);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 2px;
+  padding: 44px 48px 56px;
+  font-family: var(--font-serif);
+  line-height: 1.68;
+  position: relative;
+}
+.ur-pdf-page h1 { font-size: 1.32rem; font-weight: 600; margin-bottom: 14px; }
+.ur-pdf-page p { font-size: 0.99rem; margin-bottom: 13px; text-align: justify; }
+.ur-pdf-figure {
+  margin: 16px 0;
+  padding: 14px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 4px;
+  color: #1f2937;
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+.ur-pdf-figure-caption { margin-top: 8px; font-size: 11px; color: #52525b; }
+.ur-folio {
+  text-align: center;
+  margin-top: 26px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.55;
+}
+.ur-svg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ur-hl { background: rgba(234, 179, 8, 0.30); border-radius: 2px; padding: 0 2px; }
+.ur-margin-dot {
+  position: absolute;
+  right: 14px;
+  top: 132px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Coluna editorial EPUB (60–68 caracteres por linha) */
+.ur-epub-stage {
+  background: var(--epub-bg);
+  color: var(--epub-ink);
+}
+.ur-epub-column {
+  width: 100%;
+  max-width: var(--epub-measure, 64ch);
+  font-family: var(--epub-font, var(--font-serif));
+  font-size: var(--epub-size, 18px);
+  line-height: var(--epub-lh, 1.72);
+  padding: 12px var(--epub-pad, 12px) 36px;
+}
+.ur-epub-chapter-kicker {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.ur-epub-column h1 { font-size: 1.5em; font-weight: 600; margin-bottom: 18px; line-height: 1.25; }
+.ur-epub-column p { margin-bottom: 1em; text-align: justify; hyphens: auto; }
+
+/* Menu contextual de seleção (plano, compacto, SVG fino) */
+.ur-selection-bar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin: 2px 0 16px;
+  width: fit-content;
+  border-radius: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+.ur-selection-bar.open { display: inline-flex; }
+.ur-sel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: var(--text);
+}
+.ur-sel-btn:hover { background: var(--bg-subtle); }
+
+/* Painel lateral limpo (>= 1024px) / Gaveta (<= 1023px) */
+.ur-panel {
+  display: none;
+  width: 316px;
+  flex-shrink: 0;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+  flex-direction: column;
+  z-index: 25;
+}
+.ur-panel.open { display: flex; }
+.ur-panel-head {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ur-panel-select {
+  flex: 1;
+  background: var(--bg-subtle);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.ur-panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ur-item {
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-chrome);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.ur-item-meta { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+
+/* Popover de Aparência e Opções (ancorado ao topo direito) */
+.ur-popover {
+  display: none;
+  position: absolute;
+  top: 48px;
+  right: 12px;
+  width: 272px;
+  max-width: calc(100vw - 24px);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 14px;
+  flex-direction: column;
+  gap: 14px;
+  z-index: 30;
+}
+.ur-popover.open { display: flex; }
+.ur-pop-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 6px; }
+.ur-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: var(--bg-canvas);
+  padding: 3px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+}
+.ur-seg button {
+  padding: 6px 4px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ur-seg button.active { background: var(--bg-panel); color: var(--text); font-weight: 500; border: 1px solid var(--border-strong); }
+.ur-row-ctrl { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.ur-step-group { display: inline-flex; gap: 4px; }
+.ur-step-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-chrome);
+  font-size: 12px;
+}
+
+/* Rodapé mínimo integrado (36px) com trilho + marcadores */
+.ur-footer {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  background: var(--bg-chrome);
+  border-top: 1px solid var(--border);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  z-index: 20;
+}
+.ur-track {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  background: var(--border-strong);
+  border-radius: 2px;
+}
+.ur-track-fill { height: 100%; background: var(--accent); border-radius: 2px; }
+.ur-track-mark {
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--mark-note);
+}
+.ur-footer-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+/* Modo Foco (barras recolhidas completamente) */
+.ur-shell.is-focus .ur-topbar,
+.ur-shell.is-focus .ur-pen-bar { transform: translateY(-100%); opacity: 0; pointer-events: none; position: absolute; left: 0; right: 0; top: 0; }
+.ur-shell.is-focus .ur-footer { transform: translateY(100%); opacity: 0; pointer-events: none; position: absolute; left: 0; right: 0; bottom: 0; }
+
+/* Tablet retrato e Mobile (<= 1023px): painel vira gaveta limpa, zero overflow */
+@media (max-width: 1023px) {
+  .ur-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 58vh;
+    border-left: none;
+    border-top: 1px solid var(--border-strong);
+    border-radius: 12px 12px 0 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .ur-subtitle, .ur-pen-label { display: none; }
+  .ur-stage { padding: 12px 8px 20px; }
+  .ur-pdf-page { padding: 20px 16px 32px; }
+  .ur-pdf-page h1 { font-size: 1.12rem; }
+  .ur-pdf-page p { font-size: 0.92rem; }
+  .ur-epub-column { padding: 8px 14px 28px; }
+  .ur-footer { padding: 0 12px; }
+}

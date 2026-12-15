@@ -109,22 +109,38 @@ Capturados 10 screenshots reais (todos com `overflow = false`), evidenciando vis
 - **EPUB (`A peste`):** `06_epub_desktop_1366.png`, `07_epub_tablet_portrait_768.png`, `08_epub_mobile_390.png` — exibe indicador quebrado `Pág. [1] / %` no cabeçalho e área vazia sem orientação em seções iniciais sem texto.
 - **Anotações e Caderno (`Realismo Capitalista`):** `09_pdf_annotations_drawer_desktop_1366.png`, `10_pdf_annotations_tablet_landscape_1024.png` — cabeçalho do Caderno excessivamente denso antes do primeiro item e pluralizações artificiais (`item(s)`, `conceito(s)`).
 
-### 3.2 Três Propostas de Redesign Editorial (Protótipos Isolados em `docs/v1.11.0/proposals/reader-13.9.1/`)
+### 3.2 Proposta Unificada Definitiva (Poda Rigorosa, Zero Ruído e Dois Protótipos por Formato)
 
-Todos os protótipos são isolados (zero alteração nos leitores ativos), alinham-se ao design system escuro quente do Lectoria, eliminam a sidebar global, suportam Claro/Sépia/Escuro **sem inverter imagens de PDFs** e preservam 100% da compatibilidade com `reading_progress`, `highlights`, `notes`, `page_drawings` e `bookmarks`.
+Após revisão do estado atual e descarte das 3 variantes intermediárias (A/B/C), foi consolidada uma **proposta unificada definitiva** em `docs/v1.11.0/proposals/reader-13.9.1/`, dividida em dois protótipos realistas e navegáveis:
+- [`unified-pdf-reader.html`](proposals/reader-13.9.1/unified-pdf-reader.html) — Leitor PDF técnico/diagramado, ajuste de largura, modo Estudo/Caneta ancorado sob demanda, painel recolhível (`Caderno / Sumário / Marcadores / Busca`) e demonstração de `visualViewport`.
+- [`unified-epub-reader.html`](proposals/reader-13.9.1/unified-epub-reader.html) — Leitor EPUB com mancha editorial de 60–68 caracteres, popover de Aparência com controles reais (tema, fonte, tamanho, entrelinha, margens), menu contextual limpo de seleção e indicador de capítulo.
+- [`unified-reader.css`](proposals/reader-13.9.1/unified-reader.css) — Folha editorial plana nos 3 temas (**Claro**, **Sépia** e **Escuro**), sem inversão cromática de imagens, **zero emojis nativos** (100% ícones SVG uniformes com `stroke-width: 1.6`), zero cápsulas flutuantes com sombras pesadas, zero pílulas neon e zero botões flutuantes sobre o texto.
 
-Screenshots capturados em `~/lectoria_screenshots/p139_1_proposals/` (Desktop `1366×900`, Tablet `768×1024`, Mobile `390×844` — `overflow = false` em todos os 9 arquivos):
+#### Plano de Poda Rigorosa dos Controles Atuais
 
-| Critério | **Proposta A — Editorial Imersiva Minimalista** (`proposal-a-immersive.html`) | **Proposta B — Estúdio Tablet-First** (`proposal-b-studio.html`) | **Proposta C — Foco Progressivo com Scrubber** (`proposal-c-contextual.html`) |
-| :--- | :--- | :--- | :--- |
-| **Foco principal** | Leitura longa e imersiva com mínimo ruído visual. | Estudo ativo em tablet (caneta/dedo) e consulta simultânea ao Caderno/Atlas. | Navegação ágil em obras extensas com controles flutuantes contextuais. |
-| **Barra superior** | Ultrafina (`46px`), auto-hide por toque central/inatividade, apenas 5 ações essenciais. | Compacta (`48px`) em 3 zonas claras + indicador `Caneta · Palm Rejection`. | Cápsula flutuante central recolhível (`max-width: 780px`). |
-| **Ferramentas de anotação** | FAB discreto no canto inferior (`Anotar · Caneta`), expandindo paleta sob demanda. | Trilho lateral fixo de `52px` (alternável esquerda/direita) com troca em 1 toque. | Cápsula contextual sobre seleção + ativação automática por `pointerType === 'pen'`. |
-| **Caderno / Sumário / Atlas** | Drawer sobreposto limpo (não empurra a página). | *Split-view* opcional em telas `>= 1024px` (`Caderno / Sumário / Atlas`); drawer em retrato. | Painéis sob demanda + marcadores visuais de notas/destaques no *scrubber* inferior. |
-| **Prós** | Máxima área de leitura; estética editorial mais limpa; curva de aprendizado mínima. | Melhor ergonomia para caneta/anotação intensiva em tablet e estudo com Atlas lado a lado. | Excelente para saltar entre capítulos e páginas anotadas em PDFs de 300–500 páginas. |
-| **Contras / Trade-offs** | Exige 1 toque extra para alternar entre caneta, borracha e cores. | Trilho lateral consome `52px` horizontais constantes em tablet retrato (recolhível no modo imersivo). | Cápsulas flutuantes podem cobrir rodapés/cabeçalhos se o usuário não ativar auto-hide. |
+| Superfície anterior (`static/reader.html`) | Destino na Proposta Unificada | Ganho direto |
+| :--- | :--- | :--- |
+| `17+` botões permanentes na barra superior desktop (miniaturas, 7 botões EPUB, 3 modos, select camadas, busca, marcador, caderno, 2 modos view, 4 zoom, tema, download, atalhos) | **Barra superior plana (`44px`)** com Voltar, título curto da obra e **3 ícones SVG finos**: *Buscar*, *Sumário/Caderno* e *Aparência/Mais*. | Redução de > 80% do ruído visual permanente; zero duplicação em tablet. |
+| `#tablet-dock-toolbar` permanente + barra inferior mobile espessa | Eliminado como barra duplicada; **rodapé mínimo integrado (`36px`)** com trilho fino de progresso em terracota (`2px`) + marcadores de anotações no próprio trilho. Toque no centro recolhe topo e rodapé (**Modo Foco**). | Mais de 90% da tela dedicada à página em `390×844` e `360×800`, sem exigir zoom out. |
+| `#drawing-toolbar` flutuante + botões soltos | **Barra ancorada sob demanda (`40px`)** no **Modo Estudo / Caneta** (caneta, marca-texto, borracha, 3 cores, desfazer, fechar), ativada manualmente ou automaticamente por `pointerType === 'pen'` com *palm rejection*. | Zero sobreposição sobre o centro do documento e ergonomia limpa em tablet. |
+| 3 drawers separados (`#thumbnails-drawer`, `#toc-drawer`, `#annotations-drawer`) com múltiplas faixas de filtros empilhados | **Painel único recolhível** com seletor simples (`Caderno · Sumário · Marcadores · Busca`): painel lateral de `316px` em `>= 1024px` (sem esmagar a página) e gaveta inferior limpa em `<= 1023px` (`768px` e `390px`). | Sem múltiplas linhas de abas nem obstrução em mobile/tablet retrato. |
 
-**Recomendação técnica (híbrida possível):** A **Proposta A** é a mais fiel à sobriedade editorial para leitura contínua, enquanto a **Proposta B** entrega a melhor ergonomia de estudo em tablet com caneta. É plenamente viável combinar a **base imersiva limpa da Proposta A** com o **trilho lateral recolhível sob demanda da Proposta B** (visível apenas quando em modo Estudo/Caneta) e o ***scrubber* com marcadores da Proposta C** no rodapé recolhível.
+#### Arquitetura de Compatibilidade com Zoom Nativo (`visualViewport`) e Coordenadas `[0..1]`
+
+1. **Convivência com pinch-to-zoom nativo do navegador:**
+   - Monitoramento de `window.visualViewport` (`resize` e `scroll`). Quando `visualViewport.scale > 1.05` (usuário aplicou pinça nativa no mobile ou tablet), o leitor entra automaticamente em **Modo Foco**, recolhendo topo e rodapé para que barras fixas nunca cresçam desproporcionalmente nem invadam a área útil da página.
+   - Em dispositivos touch, o gesto de pinça no viewport não bloqueia a fluidez do navegador; ao encerrar o zoom ou tocar no centro em escala `1.0`, os controles reaparecem de forma discreta.
+2. **Alinhamento geométrico imune a zoom (`canvas` + `SVG`):**
+   - Destaques (`highlights.rects_json`) e desenhos (`page_drawings.strokes_json`) permanecem 100% persistidos em coordenadas normalizadas `[0.0..1.0]` relativas ao container da página (`.page-container`).
+   - O `<svg>` de desenho utiliza `viewBox` isotrópico proporcional ao aspect ratio da página (`0 0 1000 vbHeight`), acompanhando exatamente o tamanho CSS da página tanto em zoom nativo (`visualViewport`) quanto em re-renderização do PDF.js (`Largura / Página / %`), sem qualquer desvio ou perda de compatibilidade com anotações antigas.
+3. **Preservação de imagens nos 3 temas:**
+   - No EPUB, **Claro**, **Sépia** e **Escuro** estilizam diretamente fundo e tipografia. No PDF, alteram a moldura externa e oferecem papel levemente aquecido sem jamais aplicar `filter: invert()` sobre o `<canvas>`, preservando fotografias, gráficos e diagramas técnicos.
+
+#### Screenshots da Proposta Unificada (`~/lectoria_screenshots/p139_1_unified/`)
+
+Capturados **12 screenshots** nos 3 temas (Claro, Sépia e Escuro) em Desktop (`1366×900`), Tablet (`768×1024` e `1024×768`) e Mobile (`390×844`), além de validação adicional em `360×800` — **todos com `overflow = false`**:
+- **PDF:** `01_pdf_dark_desktop_1366.png`, `02_pdf_dark_pen_panel_desktop_1366.png`, `03_pdf_sepia_tablet_landscape_1024.png`, `04_pdf_light_tablet_portrait_768.png`, `05_pdf_dark_mobile_390.png`, `06_pdf_dark_pen_mobile_390.png`.
+- **EPUB:** `07_epub_sepia_desktop_1366.png`, `08_epub_light_appearance_desktop_1366.png`, `09_epub_dark_tablet_portrait_768.png`, `10_epub_sepia_tablet_landscape_1024.png`, `11_epub_light_mobile_390.png`, `12_epub_dark_mobile_390.png`.
 
 ---
 
@@ -132,11 +148,11 @@ Screenshots capturados em `~/lectoria_screenshots/p139_1_proposals/` (Desktop `1
 
 1. **Zero quebra de dados:** Manter `SCHEMA_VERSION = 15` (nenhuma migração destrutiva necessária); preservar integralmente `rects_json` `[0..1]`, `strokes_json` `[0..1]`, `epub_cfi`, `visibility` privada por padrão e URLs `/reader/{id}#page=N` / `#cfi=...`.
 2. **Modularização zero-build (`DEC-01`):** Extrair `static/js/reader.js` (`5.231` linhas) em módulos ES nativos sob `static/js/v2/reader/` (`engine-pdf.js`, `engine-epub.js`, `annotations-layer.js`, `drawing-pen.js`, `notebook-panel.js`, `toolbar-shell.js`) e CSS dedicado `static/css/v2/reader.css`, sem carregar `style.css` legado.
-3. **Novas capacidades prioritárias:** Sumário PDF (`pdfDoc.getOutline()`), busca textual EPUB, modo imersivo com auto-hide, *palm rejection* real via `PointerEvent.pointerType === 'pen'`, teto de DPR em tablets e benchmark controlado de `qpdf --linearize` em `Biologia Vol. 1` (mantendo desativado por padrão até validação).
-4. **Validação:** Preservar 100% dos testes E2E existentes do leitor (destaques, notas, desenhos, EPUB CFI, Atlas, clubes) e adicionar regressões de tablet/mobile/teclado/desempenho comparadas contra este baseline.
+3. **Novas capacidades prioritárias:** Sumário PDF (`pdfDoc.getOutline()`), busca textual EPUB, modo foco com auto-hide + integração `visualViewport`, *palm rejection* real via `PointerEvent.pointerType === 'pen'`, teto de DPR em tablets e benchmark controlado de `qpdf --linearize` em `Biologia Vol. 1` (mantendo desativado por padrão até validação).
+4. **Validação:** Preservar 100% dos testes E2E existentes do leitor (destaques, notas, desenhos, EPUB CFI, Atlas, clubes) e adicionar regressões de tablet/mobile (`360px`, `390px`, `768px`, `1024px`), teclado e desempenho comparadas contra este baseline.
 
 ---
 
 ## 5. Aguardando Aprovação Visual do Proprietário
 
-**Nenhuma alteração foi feita nos leitores ativos.** Solicita-se a revisão dos screenshots atuais (`~/lectoria_screenshots/p139_1_current_readers/`) e das 3 propostas (`~/lectoria_screenshots/p139_1_proposals/` e protótipos navegáveis em `docs/v1.11.0/proposals/reader-13.9.1/`) para escolha entre **Proposta A**, **Proposta B**, **Proposta C** ou a **combinação recomendada (A + trilho sob demanda de B + scrubber de C)** antes de iniciar a implementação da Fase 13.9.
+**Nenhuma alteração foi feita nos leitores ativos.** Solicita-se a revisão dos protótipos unificados (`docs/v1.11.0/proposals/reader-13.9.1/unified-pdf-reader.html` e `unified-epub-reader.html`) e dos 12 screenshots (`~/lectoria_screenshots/p139_1_unified/`) para aprovação visual explícita antes de iniciar a implementação da Fase 13.9.
