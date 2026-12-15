@@ -790,7 +790,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const unscaledViewport = page.getViewport({ scale: 1.0 });
       currentScale = calculateScaleForPage(unscaledViewport);
 
-      const pixelRatio = window.devicePixelRatio || 1;
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       const viewport = page.getViewport({ scale: currentScale * pixelRatio });
       const cssWidth = `${viewport.width / pixelRatio}px`;
       const cssHeight = `${viewport.height / pixelRatio}px`;
@@ -952,7 +952,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         scale = Math.max(viewportEl.clientWidth - (hPadding + dockMargin), 100) / unscaledViewport.width;
       }
 
-      const pixelRatio = window.devicePixelRatio || 1;
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
       const viewport = page.getViewport({ scale: scale * pixelRatio });
       const cssWidth = `${viewport.width / pixelRatio}px`;
       const cssHeight = `${viewport.height / pixelRatio}px`;
@@ -3297,8 +3297,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  let penDetectedInSession = false;
   function handleDrawPointerDown(e, pageNum, svgElement) {
+    if (e.pointerType === "pen") {
+      penDetectedInSession = true;
+      if (currentTool !== "draw" && bookFormat === "pdf") {
+        setToolMode("draw");
+      }
+    }
     if (currentTool !== "draw") return;
+    // Palm rejection real: se caneta estilográfica foi detectada na sessão, ignora palma/dedo na camada de desenho
+    if (penDetectedInSession && e.pointerType === "touch") return;
     e.preventDefault();
 
     if (isEraserActive) {
@@ -4744,6 +4753,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   async function initEpubReader(bookData, progData) {
     bookFormat = "epub";
+    document.body.classList.add("is-epub-mode");
 
     // Verificação de segurança: bloqueio de arquivos criptografados com DRM
     if (bookData.is_drm) {
@@ -5087,6 +5097,23 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (bookFormat === "epub") {
       await initEpubReader(bookData, progData);
       hydrateDeferredReaderExtras();
+      window.__lectoriaReader = {
+        getFormat: () => "epub",
+        getPdfDoc: () => null,
+        getEpubBook: () => epubBook,
+        getEpubRendition: () => epubRendition,
+        getCurrentPage: () => currentPage,
+        getTotalPages: () => totalPages,
+        getBookId: () => bookId,
+        getTool: () => currentTool,
+        setTool: (t) => setToolMode(t),
+        goToPage: () => {},
+        goToCfi: (cfi) => {
+          if (epubRendition && cfi) epubRendition.display(cfi);
+        },
+        undoLastStroke: () => false,
+      };
+      window.dispatchEvent(new CustomEvent("lectoria:reader-ready", { detail: { format: "epub", totalPages, currentPage } }));
       return;
     }
 
@@ -5142,24 +5169,37 @@ document.addEventListener("DOMContentLoaded", async () => {
     pageNumInput.max = totalPages;
     updateMobilePageControls();
 
-    const firstPage = await pdfDoc.getPage(1);
-    const firstVp = firstPage.getViewport({ scale: 1.0 });
+    // Resolve página alvo ANTES de chamar getPage() para evitar baixar página 1 desnecessariamente
+    if (hashLocator.invalid) {
+      showReaderToast("Localizador inválido na URL; exibindo posição padrão.", "error");
+    } else if (hashLocator.page !== null) {
+      if (hashLocator.page >= 1 && hashLocator.page <= totalPages) {
+        initialPage = hashLocator.page;
+      } else {
+        showReaderToast(`Página ${hashLocator.page} fora dos limites (1–${totalPages}); exibindo posição padrão.`, "error");
+      }
+    }
+
+    currentPage = Math.min(Math.max(1, initialPage), totalPages);
+    if (pageNumInput) pageNumInput.value = currentPage;
+    const targetInitPage = await pdfDoc.getPage(currentPage);
+    const firstVp = targetInitPage.getViewport({ scale: 1.0 });
     basePageWidth = firstVp.width;
     basePageHeight = firstVp.height;
 
     // Se o livro ainda não possui capa extraída ou personalizada, gera miniatura leve da 1ª página em segundo plano
-    if (!bookData.cover_type || bookData.cover_type === "none" || bookData.cover_type === "fallback") {
+    if ((!bookData.cover_type || bookData.cover_type === "none" || bookData.cover_type === "fallback") && currentPage === 1) {
       setTimeout(async () => {
         try {
           const thumbScale = Math.min(340 / firstVp.width, 1.0);
-          const thumbVp = firstPage.getViewport({ scale: thumbScale });
+          const thumbVp = targetInitPage.getViewport({ scale: thumbScale });
           const offCanvas = document.createElement("canvas");
           offCanvas.width = Math.max(1, Math.floor(thumbVp.width));
           offCanvas.height = Math.max(1, Math.floor(thumbVp.height));
           const offCtx = offCanvas.getContext("2d");
           offCtx.fillStyle = "#ffffff";
           offCtx.fillRect(0, 0, offCanvas.width, offCanvas.height);
-          await firstPage.render({ canvasContext: offCtx, viewport: thumbVp }).promise;
+          await targetInitPage.render({ canvasContext: offCtx, viewport: thumbVp }).promise;
 
           // Verifica se a página renderizada não está completamente em branco
           const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height).data;
@@ -5194,26 +5234,50 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Carregamento progressivo de anotações: não bloqueia a pintura da 1ª página
     const annotationsPromise = reloadBookAnnotations();
 
-    if (hashLocator.invalid) {
-      showReaderToast("Localizador inválido na URL; exibindo posição padrão.", "error");
-    } else if (hashLocator.page !== null) {
-      if (hashLocator.page >= 1 && hashLocator.page <= totalPages) {
-        initialPage = hashLocator.page;
-      } else {
-        showReaderToast(`Página ${hashLocator.page} fora dos limites (1–${totalPages}); exibindo posição padrão.`, "error");
-      }
-    }
-
-    currentPage = Math.min(initialPage, totalPages);
     updateReadingProgressBar();
     updateMobilePageControls();
     updateTabletControls();
     setViewMode(viewMode);
     hydrateDeferredReaderExtras();
+    // Pré-carregamento silencioso da página adjacente (melhora latência de virada de página)
+    if (currentPage < totalPages) {
+      setTimeout(() => {
+        try { pdfDoc && pdfDoc.getPage(currentPage + 1).catch(() => {}); } catch (_) {}
+      }, 150);
+    }
     setTimeout(() => {
       isRestoringProgress = false;
     }, 600);
     annotationsPromise.catch((e) => console.warn("Erro ao carregar anotações em segundo plano:", e));
+
+    // Hook interno para o módulo reader-enhancements.js (Fase 13.9: outline PDF, undo, rodapé/marcadores)
+    window.__lectoriaReader = {
+      getFormat: () => bookFormat,
+      getPdfDoc: () => pdfDoc,
+      getEpubBook: () => epubBook,
+      getEpubRendition: () => epubRendition,
+      getCurrentPage: () => currentPage,
+      getTotalPages: () => totalPages,
+      getBookId: () => bookId,
+      getTool: () => currentTool,
+      setTool: (t) => setToolMode(t),
+      goToPage: (p) => {
+        const target = Math.min(Math.max(1, Number(p) || 1), totalPages || 1);
+        if (typeof goToPage === "function") goToPage(target);
+      },
+      undoLastStroke: () => {
+        const list = pageDrawings[currentPage];
+        if (!Array.isArray(list) || list.length === 0) return false;
+        list.pop();
+        const svgEl = viewMode === "single"
+          ? singleDrawingLayer
+          : document.querySelector(`#page-slot-${currentPage} .drawing-layer`);
+        if (svgEl) renderSvgStrokes(svgEl, list);
+        queueSaveDrawing(currentPage);
+        return true;
+      },
+    };
+    window.dispatchEvent(new CustomEvent("lectoria:reader-ready", { detail: { format: bookFormat, totalPages, currentPage } }));
   } catch (err) {
     console.error("Falha ao abrir documento:", err);
     const isEpub = bookFormat === "epub";

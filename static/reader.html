@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lectoria — Leitor</title>
   <link rel="stylesheet" href="/static/css/style.css?v=1.10.0">
+  <link rel="stylesheet" href="/static/css/v2/reader.css?v=1.10.0">
 </head>
-<body class="reader-body">
+<body class="reader-body pdf-night-dim">
   <header class="reader-header">
     <div class="reader-left">
       <a href="/" class="btn btn-icon" title="Voltar à Biblioteca">
@@ -16,6 +17,7 @@
       </a>
       <img id="reader-book-cover" class="reader-cover-mini" src="" alt="Capa" style="display: none;">
       <span id="reader-book-title" class="reader-title">Carregando livro...</span>
+      <span id="reader-chapter-label" class="reader-chapter-crumb" aria-live="polite"></span>
     </div>
 
     <div class="reader-center">
@@ -164,6 +166,16 @@
         </svg>
       </button>
 
+      <!-- Botão Sumário do PDF (pdfDoc.getOutline — Fase 13.9) -->
+      <button id="btn-pdf-outline" class="btn btn-icon" title="Sumário do PDF" aria-label="Sumário do PDF" style="display: none;">
+        <svg class="r-ic" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
+      </button>
+
+      <!-- Botão Aparência e Tema (Popover Unificado — Fase 13.9) -->
+      <button id="btn-reader-appearance" class="btn btn-icon" title="Aparência, tema e tipografia" aria-label="Aparência e tema" aria-expanded="false">
+        <svg class="r-ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg>
+      </button>
+
       <!-- Botão de Ajuda com Atalhos de Teclado -->
       <button id="btn-shortcuts-help" class="btn btn-icon" title="Atalhos de Teclado (?)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
@@ -260,6 +272,11 @@
       <span>Borracha</span>
     </button>
 
+    <button id="btn-draw-undo" class="btn" type="button" title="Desfazer último traço (Ctrl+Z)" aria-label="Desfazer traço">
+      <svg class="r-ic" style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+      <span>Desfazer</span>
+    </button>
+
     <button id="btn-draw-clear" class="btn btn-danger" style="padding: 0.25rem 0.5rem; font-size: 0.78rem;" title="Limpar apenas os seus desenhos da página atual">
       Limpar Página
     </button>
@@ -267,8 +284,12 @@
     <div style="width: 1px; height: 18px; background-color: var(--border-color); margin: 0 0.15rem;"></div>
 
     <button id="btn-draw-visibility" class="btn btn-visibility-toggle" style="padding: 0.25rem 0.55rem; font-size: 0.78rem;" title="Alternar visibilidade do seu desenho nesta página (Privado / Público)" data-visibility="private">
-      <span id="draw-visibility-icon">🔒</span>
+      <span id="draw-visibility-icon" aria-hidden="true"><svg class="r-ic" style="width:13px;height:13px;" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
       <span id="draw-visibility-label">Privado</span>
+    </button>
+
+    <button id="btn-draw-close" class="btn" type="button" title="Sair do modo caneta" aria-label="Fechar modo caneta">
+      <svg class="r-ic" style="width:14px;height:14px;" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
     </button>
   </div>
 
@@ -1003,11 +1024,44 @@
     </div>
   </div>
 
+  <!-- Popover Editorial Único de Aparência e Opções (Fase 13.9) -->
+  <div id="reader-appearance-popover" class="reader-appearance-popover" role="dialog" aria-label="Aparência e configurações de leitura">
+    <div>
+      <div class="r-pop-section-label">Tema de leitura</div>
+      <div class="r-seg-group" id="r-theme-seg">
+        <button type="button" class="r-seg-btn" data-reader-theme-opt="light">Claro</button>
+        <button type="button" class="r-seg-btn" data-reader-theme-opt="sepia">Sépia</button>
+        <button type="button" class="r-seg-btn active" data-reader-theme-opt="dark">Escuro</button>
+      </div>
+    </div>
+    <div id="r-pdf-night-dim-row" class="r-pop-row">
+      <span>Atenuação noturna da folha PDF</span>
+      <button type="button" id="btn-pdf-night-dim" class="r-pop-action-btn active" aria-pressed="true">Ativa</button>
+    </div>
+    <div class="r-pop-row">
+      <span>Modo Foco (ocultar barras)</span>
+      <button type="button" id="btn-toggle-focus-mode" class="r-pop-action-btn" aria-pressed="false">Ativar</button>
+    </div>
+  </div>
+
+  <!-- Rodapé Mínimo Integrado com Trilho Terracota e Marcadores (Fase 13.9) -->
+  <footer id="reader-editorial-footer" class="reader-editorial-footer" aria-label="Progresso e marcadores">
+    <div id="reader-footer-track" class="reader-footer-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+      <div id="reader-footer-fill" class="reader-footer-fill"></div>
+      <div id="reader-footer-markers" class="reader-footer-markers"></div>
+    </div>
+    <div class="reader-footer-meta">
+      <span id="reader-footer-pos">Carregando...</span>
+      <span id="reader-footer-status">Salvo</span>
+    </div>
+  </footer>
+
   <!-- Aviso não bloqueante do leitor (v1.7.0) -->
   <div id="reader-toast" class="reader-toast" role="status" aria-live="polite" style="display: none;"></div>
 
   <script src="/static/js/knowledge-api.js?v=1.10.0"></script>
   <script src="/static/js/reader-knowledge.js?v=1.10.0"></script>
   <script src="/static/js/reader.js?v=1.10.0"></script>
+  <script src="/static/js/v2/reader-enhancements.js?v=1.10.0"></script>
 </body>
 </html>

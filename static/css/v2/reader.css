@@ -1,0 +1,584 @@
+/* ==========================================================================
+   Lectoria Fase 13.9 — Leitor Editorial Unificado (PDF e EPUB)
+   - Paleta escura quente / Sépia / Claro (DEC-02)
+   - Zero emojis, ícones SVG uniformes (stroke 1.6px)
+   - Tema escuro no PDF com atenuação noturna confortável (sem inverter imagens)
+   - Modo Foco + compatibilidade real com zoom nativo (visualViewport)
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
+  --r-bg-canvas: #141311;
+  --r-bg-chrome: #181714;
+  --r-bg-panel: #1c1a17;
+  --r-bg-subtle: #25221e;
+  --r-border: rgba(234, 229, 220, 0.09);
+  --r-border-strong: rgba(234, 229, 220, 0.19);
+  --r-text: #eae5dc;
+  --r-text-muted: #9a9285;
+  --r-accent: #c45d3b;
+  --r-accent-soft: rgba(196, 93, 59, 0.16);
+  --r-mark-note: #d4943a;
+  --r-font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --r-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --r-font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+[data-theme="sepia"] {
+  --r-bg-canvas: #e9decb;
+  --r-bg-chrome: #efe5d4;
+  --r-bg-panel: #f4ecde;
+  --r-bg-subtle: #e4d7c1;
+  --r-border: rgba(58, 44, 27, 0.13);
+  --r-border-strong: rgba(58, 44, 27, 0.25);
+  --r-text: #34281a;
+  --r-text-muted: #6f5d47;
+  --r-accent: #a64628;
+  --r-accent-soft: rgba(166, 70, 40, 0.12);
+  --r-mark-note: #b56e1e;
+}
+
+[data-theme="light"] {
+  --r-bg-canvas: #efece6;
+  --r-bg-chrome: #f8f6f1;
+  --r-bg-panel: #ffffff;
+  --r-bg-subtle: #ece8e0;
+  --r-border: rgba(28, 27, 24, 0.10);
+  --r-border-strong: rgba(28, 27, 24, 0.22);
+  --r-text: #1c1b18;
+  --r-text-muted: #6e685e;
+  --r-accent: #9e3b24;
+  --r-accent-soft: rgba(158, 59, 36, 0.10);
+  --r-mark-note: #b4691a;
+}
+
+body.reader-body {
+  background: var(--r-bg-canvas) !important;
+  color: var(--r-text) !important;
+  font-family: var(--r-font-sans) !important;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  margin: 0;
+}
+
+/* Ícones SVG finos uniformes */
+.r-ic {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex-shrink: 0;
+}
+
+/* Barra superior plana e silenciosa (44px) */
+body.reader-body .reader-header {
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 12px !important;
+  background: var(--r-bg-chrome) !important;
+  border-bottom: 1px solid var(--r-border) !important;
+  box-shadow: none !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 30;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+body.reader-body .reader-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+body.reader-body .reader-cover-mini {
+  display: none !important; /* Poda visual: elimina miniatura que esmagava o título */
+}
+
+body.reader-body .reader-title {
+  font-family: var(--r-font-serif) !important;
+  font-size: 0.92rem !important;
+  font-weight: 500 !important;
+  color: var(--r-text) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 280px;
+}
+
+.reader-chapter-crumb {
+  font-size: 0.76rem;
+  color: var(--r-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+body.reader-body .reader-center {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+body.reader-body .page-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--r-text-muted);
+  font-family: var(--r-font-mono);
+}
+
+body.reader-body .page-input {
+  width: 46px !important;
+  height: 26px !important;
+  padding: 0 4px !important;
+  text-align: center;
+  border-radius: 5px !important;
+  border: 1px solid var(--r-border-strong) !important;
+  background: var(--r-bg-panel) !important;
+  color: var(--r-text) !important;
+  font-size: 0.78rem !important;
+  font-family: var(--r-font-mono) !important;
+}
+
+body.reader-body .save-indicator {
+  display: none !important; /* Status de salvamento movido discretamente para o rodapé */
+}
+
+body.reader-body .reader-right {
+  display: flex;
+  align-items: center;
+  gap: 2px !important;
+  flex-shrink: 0;
+}
+
+/* Botões planos e discretos no cabeçalho */
+body.reader-body .reader-header .btn-icon,
+body.reader-body .reader-header .tool-mode-btn,
+body.reader-body .reader-header .view-mode-btn {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--r-text-muted) !important;
+  border-radius: 6px !important;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow: none !important;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+body.reader-body .reader-header .btn-icon:hover,
+body.reader-body .reader-header .tool-mode-btn:hover,
+body.reader-body .reader-header .view-mode-btn:hover {
+  background: var(--r-bg-subtle) !important;
+  color: var(--r-text) !important;
+}
+
+body.reader-body .reader-header .btn-icon.active,
+body.reader-body .reader-header .tool-mode-btn.active,
+body.reader-body .reader-header .view-mode-btn.active {
+  background: var(--r-accent-soft) !important;
+  color: var(--r-accent) !important;
+  border-color: transparent !important;
+}
+
+body.reader-body .tool-mode-group,
+body.reader-body .view-mode-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+body.reader-body .tool-mode-btn span {
+  display: none; /* Apenas ícone SVG fino para evitar poluição textual */
+}
+
+body.reader-body .layer-view-select {
+  height: 28px !important;
+  padding: 0 22px 0 8px !important;
+  font-size: 0.74rem !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--r-border) !important;
+  background: var(--r-bg-panel) !important;
+  color: var(--r-text-muted) !important;
+}
+
+/* Em EPUB: oculta controle numérico quebrado "Pág. 1 / %" */
+body.reader-body.is-epub-mode .page-controls {
+  display: none !important;
+}
+body.reader-body.is-epub-mode #btn-tool-draw,
+body.reader-body.is-epub-mode #btn-toggle-thumbnails,
+body.reader-body.is-epub-mode .view-mode-toggles,
+body.reader-body.is-epub-mode .zoom-controls {
+  display: none !important;
+}
+
+/* Barra superior secundária: Modo Estudo / Caneta ancorada (40px, sem sombra pesada) */
+body.reader-body .drawing-toolbar {
+  position: static !important;
+  transform: none !important;
+  left: auto !important;
+  bottom: auto !important;
+  top: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 40px !important;
+  padding: 4px 12px !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-bottom: 1px solid var(--r-border) !important;
+  background: var(--r-bg-panel) !important;
+  box-shadow: none !important;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  z-index: 25;
+}
+
+body.reader-body .drawing-toolbar.visible,
+body.reader-body .drawing-toolbar.active {
+  display: flex !important;
+}
+
+body.reader-body .drawing-toolbar .btn {
+  height: 30px;
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--r-border) !important;
+  background: transparent !important;
+  color: var(--r-text) !important;
+  font-size: 0.76rem !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+body.reader-body .drawing-toolbar .btn.active {
+  background: var(--r-accent-soft) !important;
+  border-color: var(--r-accent) !important;
+  color: var(--r-accent) !important;
+}
+
+/* Popover Editorial Único de Aparência e Opções */
+.reader-appearance-popover {
+  display: none;
+  position: fixed;
+  top: 48px;
+  right: 12px;
+  width: 278px;
+  max-width: calc(100vw - 24px);
+  background: var(--r-bg-panel);
+  border: 1px solid var(--r-border-strong);
+  border-radius: 8px;
+  padding: 14px;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 45;
+  color: var(--r-text);
+}
+
+.reader-appearance-popover.open {
+  display: flex;
+}
+
+.r-pop-section-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--r-text-muted);
+  margin-bottom: 6px;
+}
+
+.r-seg-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: var(--r-bg-canvas);
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid var(--r-border);
+}
+
+.r-seg-btn {
+  padding: 6px 4px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--r-text-muted);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.r-seg-btn.active {
+  background: var(--r-bg-panel);
+  color: var(--r-text);
+  border-color: var(--r-border-strong);
+  font-weight: 500;
+}
+
+.r-pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.r-pop-action-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--r-border-strong);
+  background: var(--r-bg-chrome);
+  color: var(--r-text);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.r-pop-action-btn.active {
+  background: var(--r-accent-soft);
+  border-color: var(--r-accent);
+  color: var(--r-accent);
+}
+
+/* Barra de busca limpa (PDF e EPUB) */
+body.reader-body .reader-search-bar {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  width: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-bottom: 1px solid var(--r-border) !important;
+  background: var(--r-bg-panel) !important;
+  box-shadow: none !important;
+  padding: 6px 14px !important;
+  justify-content: center;
+  z-index: 24;
+}
+
+/* Viewport principal */
+body.reader-body .reader-viewport {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  background: var(--r-bg-canvas) !important;
+  padding: 16px 16px 24px !important;
+}
+
+/* Ajuste (a): Atenuação confortável da folha PDF em Tema Escuro sem inversão destrutiva de imagens */
+[data-theme="dark"] body.reader-body.pdf-night-dim #pdf-canvas,
+[data-theme="dark"] body.reader-body.pdf-night-dim .page-slot canvas {
+  filter: brightness(0.80) contrast(0.96) sepia(0.08);
+  transition: filter 0.18s ease;
+}
+
+[data-theme="sepia"] body.reader-body #pdf-canvas,
+[data-theme="sepia"] body.reader-body .page-slot canvas {
+  filter: sepia(0.16) brightness(0.95);
+}
+
+/* Mancha editorial EPUB confortável (60-68ch) */
+body.reader-body .epub-container {
+  max-width: 760px;
+  margin: 0 auto;
+  width: 100%;
+  min-height: calc(100vh - 110px);
+}
+
+/* Barra de progresso legada no topo oculta (movida para o rodapé mínimo integrado) */
+body.reader-body .reading-progress-bar {
+  display: none !important;
+}
+
+/* Rodapé mínimo integrado (36px) com trilho terracota + marcadores clicáveis */
+.reader-editorial-footer {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 16px;
+  background: var(--r-bg-chrome);
+  border-top: 1px solid var(--r-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  z-index: 25;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.reader-footer-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  background: var(--r-border-strong);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.reader-footer-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--r-accent);
+  border-radius: 2px;
+  transition: width 0.2s ease;
+}
+
+.reader-footer-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.reader-footer-marker {
+  position: absolute;
+  top: -3px;
+  width: 4px;
+  height: 9px;
+  margin-left: -2px;
+  border-radius: 1px;
+  background: var(--r-mark-note);
+  pointer-events: auto;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+}
+
+.reader-footer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  font-family: var(--r-font-mono);
+  color: var(--r-text-muted);
+}
+
+/* Painéis laterais limpos (>= 1024px) e gaveta limpa (<= 1023px) */
+body.reader-body .annotations-drawer,
+body.reader-body .thumbnails-drawer {
+  background: var(--r-bg-panel) !important;
+  border-left: 1px solid var(--r-border-strong) !important;
+  box-shadow: none !important;
+  top: 44px !important;
+  bottom: 36px !important;
+  height: auto !important;
+}
+
+@media (max-width: 1023px) {
+  body.reader-body .annotations-drawer,
+  body.reader-body .thumbnails-drawer {
+    width: 100% !important;
+    max-width: 100% !important;
+    top: auto !important;
+    bottom: 0 !important;
+    height: 62vh !important;
+    border-left: none !important;
+    border-top: 1px solid var(--r-border-strong) !important;
+    border-radius: 12px 12px 0 0;
+  }
+}
+
+/* Seleção de texto: barra plana e discreta (sem sombra pesada) */
+body.reader-body .selection-toolbar {
+  background: var(--r-bg-panel) !important;
+  border: 1px solid var(--r-border-strong) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important;
+  border-radius: 8px !important;
+}
+
+/* Modo Foco e Zoom Nativo (visualViewport.scale > 1.05): oculta barras fixas completamente */
+body.reader-body.is-focus-mode .reader-header,
+body.reader-body.is-viewport-zoomed .reader-header,
+body.reader-body.is-focus-mode .drawing-toolbar,
+body.reader-body.is-viewport-zoomed .drawing-toolbar {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+body.reader-body.is-focus-mode .reader-editorial-footer,
+body.reader-body.is-viewport-zoomed .reader-editorial-footer,
+body.reader-body.is-focus-mode .reader-mobile-bottom-bar,
+body.reader-body.is-viewport-zoomed .reader-mobile-bottom-bar,
+body.reader-body.is-focus-mode .tablet-dock-toolbar,
+body.reader-body.is-viewport-zoomed .tablet-dock-toolbar {
+  transform: translateY(110%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Tablet retrato / Mobile (<= 768px): poda visual rigorosa, zero overflow, zero zoom out */
+@media (max-width: 768px) {
+  body.reader-body .reader-center,
+  body.reader-body .layer-view-control,
+  body.reader-body .view-mode-toggles,
+  body.reader-body .zoom-controls,
+  body.reader-body #btn-toggle-thumbnails,
+  body.reader-body #btn-reader-theme,
+  body.reader-body #btn-download-pdf,
+  body.reader-body #btn-shortcuts-help,
+  body.reader-body #btn-tool-read,
+  body.reader-body #btn-tool-highlight,
+  body.reader-body .reader-chapter-crumb {
+    display: none !important;
+  }
+
+  body.reader-body .reader-header {
+    padding: 0 8px !important;
+  }
+
+  body.reader-body .reader-title {
+    max-width: calc(100vw - 190px);
+  }
+
+  body.reader-body .reader-viewport {
+    padding: 8px 6px 14px !important;
+  }
+
+  /* Barra mobile compactada sem duplicar o rodapé */
+  body.reader-body .reader-mobile-bottom-bar {
+    height: 44px !important;
+    background: var(--r-bg-chrome) !important;
+    border-top: 1px solid var(--r-border) !important;
+    box-shadow: none !important;
+  }
+
+  body.reader-body .reader-editorial-footer {
+    height: 26px;
+    min-height: 26px;
+    padding: 0 10px;
+  }
+}
+
+/* Tablet Dock discreto (sem duplicar controles, mantendo compatibilidade E2E) */
+body.reader-body .tablet-dock-toolbar {
+  background: var(--r-bg-panel) !important;
+  border: 1px solid var(--r-border-strong) !important;
+  box-shadow: none !important;
+  border-radius: 10px !important;
+  opacity: 0.92;
+}
