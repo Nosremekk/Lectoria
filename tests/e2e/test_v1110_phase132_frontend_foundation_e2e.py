@@ -63,7 +63,7 @@ def test_phase132_e2e_shells_routing_csp_keyboard_and_responsive(tmp_path):
     env = os.environ.copy()
     env.update(
         {
-            "LECTORIA_BOOKS_DIR": str(books_dir),
+            "LECTORIA_LIBRARY_DIR": str(books_dir),
             "LECTORIA_DATA_DIR": str(data_dir),
             "LECTORIA_BACKUPS_DIR": str(backups_dir),
             "LECTORIA_CSP_MODE": "enforce",
@@ -98,6 +98,7 @@ def test_phase132_e2e_shells_routing_csp_keyboard_and_responsive(tmp_path):
                 page.goto(f"{base_url}/", wait_until="domcontentloaded")
                 page.evaluate(
                     """async () => {
+                        await fetch('/api/auth/csrf');
                         const getCsrf = () => decodeURIComponent((document.cookie.match(/(?:^|; )lectoria_csrf=([^;]+)/) || [])[1] || '');
                         await fetch('/api/auth/setup', {
                             method: 'POST',
